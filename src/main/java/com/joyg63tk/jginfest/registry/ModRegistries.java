@@ -1,6 +1,6 @@
-package com.joyg63tk.infestation.registry;
+package com.joyg63tk.jginfest.registry;
 
-import com.joyg63tk.infestation.Infestation;
+import com.joyg63tk.jginfest.Infestation;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.EntityType;

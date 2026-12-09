@@ -1,4 +1,4 @@
-package com.joyg63tk.infestation;
+package com.joyg63tk.jginfest;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
 

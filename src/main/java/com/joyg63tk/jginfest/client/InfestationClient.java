@@ -1,6 +1,6 @@
-package com.joyg63tk.infestation.client;
+package com.joyg63tk.jginfest.client;
 
-import com.joyg63tk.infestation.Infestation;
+import com.joyg63tk.jginfest.Infestation;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;

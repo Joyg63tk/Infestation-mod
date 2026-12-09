@@ -1,6 +1,6 @@
-package com.joyg63tk.infestation;
+package com.joyg63tk.jginfest;
 
-import com.joyg63tk.infestation.registry.ModRegistries;
+import com.joyg63tk.jginfest.registry.ModRegistries;
 import com.mojang.logging.LogUtils;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.IEventBus;
@@ -15,7 +15,7 @@ import org.slf4j.Logger;
  */
 @Mod(Infestation.MODID)
 public class Infestation {
-    public static final String MODID = "infestation";
+    public static final String MODID = "jginfest";
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public Infestation(IEventBus modEventBus, ModContainer modContainer) {
