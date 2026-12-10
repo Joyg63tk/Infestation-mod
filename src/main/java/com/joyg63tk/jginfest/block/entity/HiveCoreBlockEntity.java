@@ -2,7 +2,10 @@ package com.joyg63tk.jginfest.block.entity;
 
 import com.joyg63tk.jginfest.Infestation;
 import com.joyg63tk.jginfest.InfestationConfig;
+import com.joyg63tk.jginfest.block.InfrastructureHeartBlock;
 import com.joyg63tk.jginfest.hive.HiveAwake;
+import com.joyg63tk.jginfest.hive.InfrastructureType;
+import com.joyg63tk.jginfest.registry.ModBlocks;
 import com.joyg63tk.jginfest.hive.HiveBuilder;
 import com.joyg63tk.jginfest.hive.HiveMaintenance;
 import com.joyg63tk.jginfest.hive.HivePlanNbt;
@@ -84,6 +87,8 @@ public class HiveCoreBlockEntity extends BlockEntity {
     /** Just above the spire's vent: where aerial defenders will leave the hive. */
     @Nullable
     private BlockPos spireTop;
+    @Nullable
+    private BlockPos spireHeart;
 
     public HiveCoreBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.HIVE_CORE.get(), pos, state);
@@ -141,11 +146,12 @@ public class HiveCoreBlockEntity extends BlockEntity {
         long time = level.getGameTime();
         if (time % BUILD_INTERVAL == Math.floorMod(pos.asLong(), BUILD_INTERVAL)) {
             if (!core.queue.isEmpty()) core.buildQueued(serverLevel, 1);
-            else if (core.spireTier < core.tier) core.buildSpire(serverLevel);
+            else if (core.spireTier < core.tier && core.spireUp(serverLevel)) core.buildSpire(serverLevel);
             else if (!core.thickenQueue.isEmpty()) core.thickenNext(serverLevel);
         }
         if (time % REPAIR_INTERVAL == Math.floorMod(pos.asLong(), REPAIR_INTERVAL)) {
             core.repairStep(serverLevel);
+            core.restoreInfrastructure(serverLevel);
             if (core.closingDoors) core.closeDoors(serverLevel);
         }
     }
@@ -265,8 +271,31 @@ public class HiveCoreBlockEntity extends BlockEntity {
         }
         BoundingBox clip = new BoundingBox(room.cx - reach, roomTop, room.cz - reach,
                 room.cx + reach, ground + HiveBuilder.SPIRE_HEIGHT[3] + 4, room.cz + reach);
-        spireTop = HiveBuilder.runtime(level, clip, tier).buildSpire(room, ground, plan.seed);
+        BlockState heart = ModBlocks.INFRASTRUCTURE_HEART.get().defaultBlockState()
+                .setValue(InfrastructureHeartBlock.TYPE, InfrastructureType.SPIRE);
+        spireTop = HiveBuilder.runtime(level, clip, tier).buildSpire(room, ground, plan.seed, heart);
+        spireHeart = new BlockPos(room.cx + 1, ground + 2, room.cz);
+        HiveRegistry registry = HiveRegistry.get(level);
+        registry.ensure(worldPosition, tier);
+        registry.addInfrastructure(worldPosition, spireHeart, InfrastructureType.SPIRE);
         spireTier = tier;
+        setChanged();
+    }
+
+    private boolean spireUp(ServerLevel level) {
+        HiveRegistry.Record record = HiveRegistry.get(level).find(worldPosition);
+        return record == null || record.isUp(InfrastructureType.SPIRE);
+    }
+
+    /**
+     * Rebuilds structures the simulation has brought back but whose heart is still missing in the world.
+     * The spire is regrown in full, heart included.
+     */
+    private void restoreInfrastructure(ServerLevel level) {
+        if (spireHeart == null || spireTier == 0) return;
+        if (!level.hasChunk(spireHeart.getX() >> 4, spireHeart.getZ() >> 4)) return;
+        if (!spireUp(level) || level.getBlockState(spireHeart).is(ModBlocks.INFRASTRUCTURE_HEART.get())) return;
+        spireTier = 0;
         setChanged();
     }
 
@@ -300,7 +329,8 @@ public class HiveCoreBlockEntity extends BlockEntity {
     /** Where aerial defenders spawn: the spire's nest mouth, from tier 3. Null below tier 3 or before the spire stands. */
     @Nullable
     public BlockPos aerialSpawnPoint() {
-        return tier >= 3 && spireTier >= 3 ? spireTop : null;
+        if (tier < 3 || spireTier < 3) return null;
+        return level instanceof ServerLevel serverLevel && !spireUp(serverLevel) ? null : spireTop;
     }
 
     static boolean loaded(ServerLevel level, Box box) {
@@ -366,7 +396,9 @@ public class HiveCoreBlockEntity extends BlockEntity {
         if (rate <= 0 || plan == null) return;
         List<Integer> built = builtParts();
         if (built.isEmpty()) return;
-        int budget = Math.max(1, (int) Math.round(REPAIR_PER_SECOND[tier - 1] * rate));
+        // A hive whose spire is down can't breathe well: it repairs at half speed.
+        double spireFactor = spireUp(level) ? 1.0 : 0.5;
+        int budget = Math.max(1, (int) Math.round(REPAIR_PER_SECOND[tier - 1] * rate * spireFactor));
         Integer code = null;
         boolean fromDamage = false;
         damaged.retainAll(built);
@@ -490,6 +522,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
         tag.putInt("SpireRoom", spireRoom);
         tag.putInt("SpireTier", spireTier);
         if (spireTop != null) tag.putLong("SpireTop", spireTop.asLong());
+        if (spireHeart != null) tag.putLong("SpireHeart", spireHeart.asLong());
     }
 
     @Override
@@ -509,6 +542,9 @@ public class HiveCoreBlockEntity extends BlockEntity {
         spireRoom = tag.contains("SpireRoom") ? tag.getInt("SpireRoom") : -1;
         spireTier = tag.getInt("SpireTier");
         spireTop = tag.contains("SpireTop") ? BlockPos.of(tag.getLong("SpireTop")) : null;
+        spireHeart = tag.contains("SpireHeart") ? BlockPos.of(tag.getLong("SpireHeart")) : null;
+        // Spires built before hearts existed are regrown once, which adds their heart.
+        if (spireHeart == null && spireTier > 0) spireTier = 0;
         targetCache.clear();
         synced = false;
     }

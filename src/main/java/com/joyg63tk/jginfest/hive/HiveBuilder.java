@@ -267,9 +267,10 @@ public final class HiveBuilder {
      * aerial defenders will come and go. Rebuilding at a higher tier grows the spire over the old one.
      *
      * @param groundY the top solid block above the room
+     * @param heart the spire's heart block, set in its body beside the vent; null while the spire is down
      * @return the block just above the vent's mouth, where aerial units leave the spire
      */
-    public BlockPos buildSpire(PlannedRoom room, int groundY, long seed) {
+    public BlockPos buildSpire(PlannedRoom room, int groundY, long seed, @Nullable BlockState heart) {
         int cx = room.cx, cz = room.cz;
         int roomTop = room.floorY + room.innerHeight - 1;
         BlockState door = ModBlocks.HIVE_DOOR.get().defaultBlockState();
@@ -331,6 +332,7 @@ public final class HiveBuilder {
             }
         }
         set(cx, top + 1, cz, air);
+        if (heart != null) set(cx + 1, groundY + 2, cz, heart);
         return new BlockPos(cx, top + 1, cz);
     }
 

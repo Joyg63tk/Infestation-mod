@@ -108,12 +108,25 @@ public final class HiveCommands {
         String sim = (r.discovered ? "discovered" : "undiscovered (dormant)")
                 + (HiveAwake.isAwake(source.getLevel(), p) ? ", awake" : ", asleep")
                 + ", growth " + String.format("%.1f", r.growth / 24000.0) + " days"
-                + ", " + r.attackers.size() + " attackers remembered";
+                + ", " + r.attackers.size() + " attackers remembered"
+                + ", growth speed x" + String.format("%.2f", r.growthFactor())
+                + infrastructure(r, registry.clock());
         source.sendSuccess(() -> Component.literal("Hive core at " + p.getX() + " " + p.getY() + " " + p.getZ()
                 + ": tier " + core.tier() + ", " + planned + ", " + core.queued() + " parts queued; " + sim
                 + ". " + registry.hives().size() + " hives and " + registry.spreadSites().size()
                 + " spread sites in this dimension."), false);
         return 1;
+    }
+
+    private static String infrastructure(HiveRegistry.Record r, long clock) {
+        if (r.infrastructure.isEmpty()) return ", no structures yet";
+        StringBuilder out = new StringBuilder();
+        for (HiveRegistry.Infrastructure i : r.infrastructure.values()) {
+            out.append(out.length() == 0 ? ", structures: " : ", ").append(i.type.getSerializedName());
+            if (!i.isUp()) out.append(" (down, back in ")
+                    .append(String.format("%.1f", Math.max(0, i.downUntil - clock) / 24000.0)).append(" days)");
+        }
+        return out.toString();
     }
 
     private static int discover(CommandSourceStack source) {

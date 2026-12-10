@@ -3,6 +3,7 @@ package com.joyg63tk.jginfest.registry;
 import com.joyg63tk.jginfest.block.HiveCoreBlock;
 import com.joyg63tk.jginfest.block.HiveDoorBlock;
 import com.joyg63tk.jginfest.block.HiveEggBlock;
+import com.joyg63tk.jginfest.block.InfrastructureHeartBlock;
 import com.joyg63tk.jginfest.block.ResinCocoonBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
@@ -57,6 +58,11 @@ public final class ModBlocks {
     public static final DeferredBlock<Block> CORE_CARAPACE = ModRegistries.BLOCKS.register("core_carapace",
             () -> new Block(hive(MapColor.COLOR_PURPLE).strength(50.0f, 1200.0f).sound(SoundType.BONE_BLOCK)
                     .requiresCorrectToolForDrops().pushReaction(PushReaction.BLOCK)));
+
+    /** Heart of a hive structure (spire, gardens and more). Breaking it takes the structure down. No item. */
+    public static final DeferredBlock<InfrastructureHeartBlock> INFRASTRUCTURE_HEART = ModRegistries.BLOCKS.register("infrastructure_heart",
+            () -> new InfrastructureHeartBlock(hive(MapColor.COLOR_MAGENTA).strength(WALL_HARDNESS, 600.0f).sound(SoundType.SLIME_BLOCK)
+                    .lightLevel(state -> 7).requiresCorrectToolForDrops().pushReaction(PushReaction.BLOCK)));
 
     static {
         for (DeferredBlock<? extends Block> block : List.of(HIVE_RESIN, HARDENED_RESIN, CHITIN_PLATING, LUMEN_POD, HIVE_DOOR,
