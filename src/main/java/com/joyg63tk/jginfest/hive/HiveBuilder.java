@@ -793,13 +793,25 @@ public final class HiveBuilder {
         if (t.entrance) buildEntranceSurface(t, shape);
 
         for (long p : shape.tube) set(p, air);
+        RoomShape shapeA = null, shapeB = null;
         for (long p : HiveGeometry.shell(shape.tube)) {
             int x = HiveGeometry.x(p), y = HiveGeometry.y(p), z = HiveGeometry.z(p);
             if (!canSet(x, y, z)) continue;
             BlockState current = get(x, y, z);
-            // Leave open space alone: room interiors, natural caves and the open sky at an entrance.
-            if (current.isAir() || current.is(Blocks.COBWEB) || current.is(ModBlocks.HIVE_EGG.get())
-                    || current.is(ModBlocks.RESIN_COCOON.get())) continue;
+            if (current.is(Blocks.COBWEB) || current.is(ModBlocks.HIVE_EGG.get()) || current.is(ModBlocks.RESIN_COCOON.get())) continue;
+            if (current.isAir()) {
+                // Walls and ceilings stay open where a cave, a ravine or the open sky crosses the tunnel. The floor
+                // is always laid, so a cave cannot leave a gap underfoot, except at the mouth of an entrance and
+                // inside the rooms the tunnel joins.
+                long above = HiveGeometry.pack(x, y + 1, z);
+                boolean floor = shape.tube.contains(above) && (!t.entrance || shape.mainPart.contains(above));
+                if (!floor) continue;
+                if (shapeA == null) {
+                    shapeA = HiveGeometry.roomShape(roomA, tier);
+                    shapeB = roomB == null ? null : HiveGeometry.roomShape(roomB, tier);
+                }
+                if (shapeA.isInterior(x, y, z) || (shapeB != null && shapeB.isInterior(x, y, z))) continue;
+            }
             int growth = overgrowth(x, y, z);
             double pick = HiveGeometry.hash01(t.seed ^ 0x9E3779B97F4A7C15L, x, y, z);
             if (shape.tube.contains(HiveGeometry.pack(x, y + 1, z))) set(x, y, z, growth > 0 && pick < 0.75 ? nylium(growth) : resin);
