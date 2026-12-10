@@ -58,7 +58,7 @@ public class HiveStructure extends Structure {
         int surface = generator.getFirstOccupiedHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, heights, randomState);
         if (surface > ground + 1) return Optional.empty(); // under water
         int minY = heights.getMinBuildHeight() + 8;
-        int floorY = ground - 26 - context.random().nextInt(9);
+        int floorY = ground - 50 - context.random().nextInt(10);
         if (floorY < minY + 4) return Optional.empty();
         long seed = context.random().nextLong();
 

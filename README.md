@@ -47,7 +47,7 @@ Hives generate underground in most overworld land biomes, never within `spawnPro
 | 3 Hive | 25 to 35 | grazer pen becomes required; most tunnels widen to 7 blocks, chitin outer walls |
 | 4 Fortress | 35 to 45 | at least one of every room type |
 
-Rooms spread over several floors. Some are joined by sloping tunnels (5 blocks wide, 5 high) and some by vertical shafts: a round well with a spiral stair around its wall, which lets a room sit directly under another.
+The queen chamber is always on the lowest floor, and the hive core inside it is sealed in core carapace, which is as hard as obsidian and needs a diamond pickaxe. Entrances open from rooms as many rooms away from the queen as the hive allows (at least 3 where possible). Rooms spread over several floors above her. Some are joined by sloping tunnels (5 blocks wide, 5 high) and some by vertical shafts: a round well with a spiral stair around its wall, which lets a room sit directly under another.
 
 Settings are in `config/jginfest-common.toml` under `[hive]`: size multiplier, spawn radius, tier odds, room counts, reach, tunnel cobweb chance, and the per-tier mineral (`[hive.minerals]`) and loot table (`[hive.loot]`) lists. How often hives appear is set in `data/jginfest/worldgen/structure_set/hive.json`.
 

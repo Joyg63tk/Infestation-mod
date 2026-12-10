@@ -41,9 +41,14 @@ public final class ModBlocks {
             () -> new HiveCoreBlock(hive(MapColor.COLOR_ORANGE).strength(30.0f, 1200.0f).sound(SoundType.BONE_BLOCK)
                     .lightLevel(state -> 9).requiresCorrectToolForDrops().pushReaction(PushReaction.BLOCK)));
 
+    /** Shell around the hive core, as hard as obsidian, so the queen cannot be rushed. */
+    public static final DeferredBlock<Block> CORE_CARAPACE = ModRegistries.BLOCKS.register("core_carapace",
+            () -> new Block(hive(MapColor.COLOR_PURPLE).strength(50.0f, 1200.0f).sound(SoundType.BONE_BLOCK)
+                    .requiresCorrectToolForDrops().pushReaction(PushReaction.BLOCK)));
+
     static {
         for (DeferredBlock<? extends Block> block : List.of(HIVE_RESIN, HARDENED_RESIN, CHITIN_PLATING, LUMEN_POD,
-                HIVE_EGG, RESIN_COCOON, HIVE_CORE)) {
+                HIVE_EGG, RESIN_COCOON, HIVE_CORE, CORE_CARAPACE)) {
             ModRegistries.ITEMS.registerSimpleBlockItem(block);
         }
     }

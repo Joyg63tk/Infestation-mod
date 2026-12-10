@@ -18,6 +18,7 @@ public final class ModCreativeTabs {
                         output.accept(ModBlocks.HIVE_EGG.get());
                         output.accept(ModBlocks.RESIN_COCOON.get());
                         output.accept(ModBlocks.HIVE_CORE.get());
+                        output.accept(ModBlocks.CORE_CARAPACE.get());
                     })
                     .build());
 
