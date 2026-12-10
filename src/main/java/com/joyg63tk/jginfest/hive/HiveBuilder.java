@@ -9,6 +9,7 @@ import com.joyg63tk.jginfest.hive.plan.HiveGeometry.RoomShape;
 import com.joyg63tk.jginfest.hive.plan.HiveGeometry.TunnelShape;
 import com.joyg63tk.jginfest.hive.plan.PlannedRoom;
 import com.joyg63tk.jginfest.hive.plan.PlannedTunnel;
+import com.joyg63tk.jginfest.hive.plan.RoomType;
 import com.joyg63tk.jginfest.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -20,6 +21,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.NetherWartBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.storage.loot.LootTable;
@@ -103,17 +105,19 @@ public final class HiveBuilder {
         for (long p : shape.interior) set(p, air);
         BlockState outerState = tier >= 3 ? chitin : hardened;
         for (long p : outer) set(p, outerState);
+        RoomTheme theme = RoomTheme.of(room.type, tier);
         for (long p : inner) {
             int x = HiveGeometry.x(p), y = HiveGeometry.y(p), z = HiveGeometry.z(p);
             double h = HiveGeometry.hash01(seed, x, y, z);
+            double pick = HiveGeometry.hash01(seed ^ 0x9E3779B97F4A7C15L, x, y, z);
             BlockState state;
-            if (shape.isInterior(x, y + 1, z)) state = resin;                       // floor
-            else if (shape.isInterior(x, y - 1, z)) state = h < 0.025 ? lumen : hardened; // ceiling
-            else state = h < 0.25 ? resin : (h < 0.27 ? lumen : hardened);       // wall
+            if (shape.isInterior(x, y + 1, z)) state = h < 0.12 ? resin : themeFloor(theme, pick);   // floor
+            else if (shape.isInterior(x, y - 1, z)) state = h < 0.02 ? lumen : (h < 0.1 ? hardened : themeCeiling(theme, pick)); // ceiling
+            else state = h < 0.2 ? resin : (h < 0.22 ? lumen : (h < 0.32 ? hardened : themeWall(theme, pick))); // wall
             set(p, state);
         }
 
-        Decor d = new Decor(room, shape);
+        Decor d = new Decor(room, shape, theme);
         switch (room.type) {
             case QUEEN_CHAMBER -> d.queen();
             case BROOD_CHAMBER -> d.brood();
@@ -125,6 +129,65 @@ public final class HiveBuilder {
             case MINERAL_STOCKPILE -> d.mineralStockpile();
             case SCAVENGER_STASH -> d.scavengerStash();
         }
+        d.themeDecor();
+    }
+
+    // ------------------------------------------------------------------ Nether themes
+
+    private static BlockState b(Block block) {
+        return block.defaultBlockState();
+    }
+
+    /** Picks from blocks by cumulative weight: pairs of (weight, block), weights summing to 1 or less. */
+    private static BlockState weighted(double pick, Object... pairs) {
+        double acc = 0;
+        for (int i = 0; i < pairs.length; i += 2) {
+            acc += (Double) pairs[i];
+            if (pick < acc) return b((Block) pairs[i + 1]);
+        }
+        return b((Block) pairs[pairs.length - 1]);
+    }
+
+    private BlockState themeFloor(RoomTheme theme, double pick) {
+        return switch (theme) {
+            case CRIMSON_FOREST -> weighted(pick, 0.85, Blocks.CRIMSON_NYLIUM, 0.15, Blocks.NETHERRACK);
+            case WARPED_FOREST -> weighted(pick, 0.85, Blocks.WARPED_NYLIUM, 0.15, Blocks.NETHERRACK);
+            case SOUL_SAND_VALLEY -> weighted(pick, 0.5, Blocks.SOUL_SAND, 0.5, Blocks.SOUL_SOIL);
+            case BASALT_DELTAS -> weighted(pick, 0.5, Blocks.BASALT, 0.42, Blocks.BLACKSTONE, 0.08, Blocks.MAGMA_BLOCK);
+            case NETHER_WASTES -> weighted(pick, 0.8, Blocks.NETHERRACK, 0.12, Blocks.GRAVEL, 0.04, Blocks.MAGMA_BLOCK,
+                    0.04, Blocks.NETHER_QUARTZ_ORE);
+            case FORTRESS -> weighted(pick, 0.35, Blocks.POLISHED_BLACKSTONE_BRICKS, 0.15, Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS,
+                    0.3, Blocks.NETHER_BRICKS, 0.15, Blocks.POLISHED_BLACKSTONE, 0.05, Blocks.GILDED_BLACKSTONE);
+        };
+    }
+
+    private BlockState themeWall(RoomTheme theme, double pick) {
+        return switch (theme) {
+            case CRIMSON_FOREST -> weighted(pick, 0.45, Blocks.NETHERRACK, 0.3, Blocks.NETHER_WART_BLOCK, 0.25, Blocks.CRIMSON_HYPHAE);
+            case WARPED_FOREST -> weighted(pick, 0.45, Blocks.NETHERRACK, 0.3, Blocks.WARPED_WART_BLOCK, 0.25, Blocks.WARPED_HYPHAE);
+            case SOUL_SAND_VALLEY -> weighted(pick, 0.55, Blocks.SOUL_SOIL, 0.25, Blocks.BASALT, 0.12, Blocks.SOUL_SAND, 0.08, Blocks.BONE_BLOCK);
+            case BASALT_DELTAS -> weighted(pick, 0.5, Blocks.BASALT, 0.35, Blocks.BLACKSTONE, 0.1, Blocks.POLISHED_BASALT, 0.05, Blocks.MAGMA_BLOCK);
+            case NETHER_WASTES -> {
+                double debris = 0.002 * (tier - 1);
+                if (pick < debris) yield b(Blocks.ANCIENT_DEBRIS);
+                yield weighted((pick - debris) / (1 - debris), 0.8, Blocks.NETHERRACK, 0.1, Blocks.NETHER_QUARTZ_ORE, 0.07, Blocks.NETHER_GOLD_ORE,
+                        0.03, Blocks.GLOWSTONE);
+            }
+            case FORTRESS -> weighted(pick, 0.3, Blocks.NETHER_BRICKS, 0.25, Blocks.POLISHED_BLACKSTONE_BRICKS,
+                    0.12, Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS, 0.1, Blocks.BLACKSTONE, 0.08, Blocks.CHISELED_POLISHED_BLACKSTONE,
+                    0.06, Blocks.GILDED_BLACKSTONE, 0.05, Blocks.CRYING_OBSIDIAN, 0.04, Blocks.OBSIDIAN);
+        };
+    }
+
+    private BlockState themeCeiling(RoomTheme theme, double pick) {
+        return switch (theme) {
+            case CRIMSON_FOREST -> weighted(pick, 0.55, Blocks.NETHER_WART_BLOCK, 0.4, Blocks.NETHERRACK, 0.05, Blocks.SHROOMLIGHT);
+            case WARPED_FOREST -> weighted(pick, 0.55, Blocks.WARPED_WART_BLOCK, 0.4, Blocks.NETHERRACK, 0.05, Blocks.SHROOMLIGHT);
+            case SOUL_SAND_VALLEY -> weighted(pick, 0.6, Blocks.SOUL_SOIL, 0.4, Blocks.BASALT);
+            case BASALT_DELTAS -> weighted(pick, 0.55, Blocks.BASALT, 0.45, Blocks.BLACKSTONE);
+            case NETHER_WASTES -> weighted(pick, 0.92, Blocks.NETHERRACK, 0.08, Blocks.GLOWSTONE);
+            case FORTRESS -> weighted(pick, 0.5, Blocks.NETHER_BRICKS, 0.4, Blocks.POLISHED_BLACKSTONE_BRICKS, 0.1, Blocks.GOLD_BLOCK);
+        };
     }
 
     /** Per-room decoration helpers. */
@@ -133,10 +196,21 @@ public final class HiveBuilder {
         final RoomShape shape;
         final Random rnd;
         final int floorY;
+        final RoomTheme theme;
+        /** Pillars and dividers: the theme's sturdy block in place of plain hardened resin. */
+        final BlockState accent;
 
-        Decor(PlannedRoom room, RoomShape shape) {
+        Decor(PlannedRoom room, RoomShape shape, RoomTheme theme) {
             this.room = room;
             this.shape = shape;
+            this.theme = theme;
+            this.accent = switch (theme) {
+                case CRIMSON_FOREST -> b(Blocks.CRIMSON_STEM);
+                case WARPED_FOREST -> b(Blocks.WARPED_STEM);
+                case SOUL_SAND_VALLEY, BASALT_DELTAS -> b(Blocks.BASALT);
+                case NETHER_WASTES -> hardened;
+                case FORTRESS -> b(Blocks.NETHER_BRICKS);
+            };
             this.rnd = new Random(room.seed ^ 0x5DEECE66DL);
             this.floorY = room.floorY;
         }
@@ -240,7 +314,9 @@ public final class HiveBuilder {
             for (int[] col : shape.columns) {
                 double q = q(col);
                 int x = col[0], z = col[1];
-                if (q < daisQ) set(x, floorY, z, hardened);
+                if (q < daisQ) set(x, floorY, z, theme == RoomTheme.FORTRESS
+                        ? (hash(x, floorY, z, 4) < 0.12 ? b(Blocks.GOLD_BLOCK) : b(Blocks.POLISHED_BLACKSTONE_BRICKS)) : hardened);
+                else if (theme == RoomTheme.FORTRESS && q < daisQ + 0.04) set(x, floorY, z, b(Blocks.POLISHED_BLACKSTONE_BRICK_SLAB));
                 else if (q < daisQ + 0.1 && hash(x, floorY, z, 1) < 0.55) set(x, floorY - 1, z, Blocks.HONEY_BLOCK.defaultBlockState());
                 else if (q > 0.38 && q < 0.85 && !inLane(x, z) && hash(x, floorY, z, 2) < 0.16) set(x, floorY, z, egg);
             }
@@ -259,7 +335,7 @@ public final class HiveBuilder {
                     int x = room.cx + (int) Math.round(Math.cos(a) * shape.rx * 0.62);
                     int z = room.cz + (int) Math.round(Math.sin(a) * shape.rz * 0.62);
                     if (inLane(x, z)) continue;
-                    pillar(x, z, hardened);
+                    pillar(x, z, accent);
                     set(x, floorY + 2, z, lumen);
                 }
             }
@@ -281,27 +357,23 @@ public final class HiveBuilder {
         }
 
         void mushroomFarm() {
-            BlockState mycelium = Blocks.MYCELIUM.defaultBlockState(), podzol = Blocks.PODZOL.defaultBlockState();
+            // Fungus beds: warped nylium with crimson patches, planted with fungi and mushrooms.
             for (int[] col : shape.columns) {
                 int x = col[0], z = col[1];
                 if (inLane(x, z)) continue;
-                set(x, floorY - 1, z, hash(x, 0, z, 20) < 0.6 ? mycelium : podzol);
+                boolean crimson = hash(x, 0, z, 20) < 0.3;
+                set(x, floorY - 1, z, b(crimson ? Blocks.CRIMSON_NYLIUM : Blocks.WARPED_NYLIUM));
                 double h = hash(x, floorY, z, 21);
-                if (h < 0.14) set(x, floorY, z, Blocks.RED_MUSHROOM.defaultBlockState());
-                else if (h < 0.28) set(x, floorY, z, Blocks.BROWN_MUSHROOM.defaultBlockState());
+                if (h < 0.08) set(x, floorY, z, b(Blocks.RED_MUSHROOM));
+                else if (h < 0.16) set(x, floorY, z, b(Blocks.BROWN_MUSHROOM));
+                else if (h < 0.24) set(x, floorY, z, b(crimson ? Blocks.CRIMSON_FUNGUS : Blocks.WARPED_FUNGUS));
             }
             List<int[]> spots = free(0.25, 0.65);
             int giants = 2 + rnd.nextInt(2);
             for (int i = 0; i < giants; i++) {
                 int[] c = pick(spots);
                 if (c == null || c[2] < 6) continue;
-                boolean red = rnd.nextBoolean();
-                BlockState cap = (red ? Blocks.RED_MUSHROOM_BLOCK : Blocks.BROWN_MUSHROOM_BLOCK).defaultBlockState();
-                int stem = 2 + rnd.nextInt(2);
-                for (int y = floorY; y < floorY + stem; y++) set(c[0], y, c[1], Blocks.MUSHROOM_STEM.defaultBlockState());
-                for (int dx = -1; dx <= 1; dx++)
-                    for (int dz = -1; dz <= 1; dz++)
-                        if (shape.isInterior(c[0] + dx, floorY + stem, c[1] + dz)) set(c[0] + dx, floorY + stem, c[1] + dz, cap);
+                hugeFungus(c, rnd.nextBoolean());
             }
             ceilingLights(Blocks.SHROOMLIGHT.defaultBlockState(), 0.03, 22);
         }
@@ -313,10 +385,15 @@ public final class HiveBuilder {
                 int[] c = pick(wall);
                 if (c == null) break;
                 int count = 4 + rnd.nextInt(6);
-                heap(c[0], c[1], count, () -> Blocks.HONEYCOMB_BLOCK.defaultBlockState());
+                heap(c[0], c[1], count, () -> rnd.nextInt(8) == 0 ? b(Blocks.SHROOMLIGHT) : b(Blocks.NETHER_WART_BLOCK));
             }
+            // Nether wart beds on soul sand: the larder's crop.
             for (int[] col : free(0.0, 0.5)) {
-                if (hash(col[0], 0, col[1], 30) < 0.12) set(col[0], floorY - 1, col[1], Blocks.HONEY_BLOCK.defaultBlockState());
+                if (hash(col[0], 0, col[1], 30) < 0.3) {
+                    set(col[0], floorY - 1, col[1], b(Blocks.SOUL_SAND));
+                    int age = (int) (hash(col[0], 1, col[1], 31) * 4);
+                    set(col[0], floorY, col[1], Blocks.NETHER_WART.defaultBlockState().setValue(NetherWartBlock.AGE, Math.min(3, age)));
+                }
             }
             List<int[]> spots = free(0.3, 0.75);
             int cocoons = 3 + rnd.nextInt(3);
@@ -333,7 +410,7 @@ public final class HiveBuilder {
                 double a = Math.PI / 4 + i * Math.PI / 2;
                 int x = room.cx + (int) Math.round(Math.cos(a) * shape.rx * 0.5);
                 int z = room.cz + (int) Math.round(Math.sin(a) * shape.rz * 0.5);
-                if (!inLane(x, z)) pillar(x, z, hardened);
+                if (!inLane(x, z)) pillar(x, z, accent);
             }
             for (int[] col : free(0.7, 1.0)) {
                 double h = hash(col[0], floorY, col[1], 40);
@@ -351,14 +428,9 @@ public final class HiveBuilder {
         }
 
         void grazerPen() {
-            BlockState moss = Blocks.MOSS_BLOCK.defaultBlockState();
+            // Grazing ground: warped nylium with sprouts and roots (added by the theme pass).
             for (int[] col : shape.columns) {
-                int x = col[0], z = col[1];
-                if (inLane(x, z)) continue;
-                set(x, floorY - 1, z, moss);
-                double h = hash(x, floorY, z, 60);
-                if (h < 0.25) set(x, floorY, z, Blocks.MOSS_CARPET.defaultBlockState());
-                else if (h < 0.4) set(x, floorY, z, Blocks.SHORT_GRASS.defaultBlockState());
+                if (!inLane(col[0], col[1])) set(col[0], floorY - 1, col[1], b(Blocks.WARPED_NYLIUM));
             }
             // Honeydew pool in the middle.
             for (int[] col : shape.columns) {
@@ -367,7 +439,7 @@ public final class HiveBuilder {
             // Low resin dividers split the pen into stalls.
             for (int[] col : shape.columns) {
                 double q = q(col);
-                if (q > 0.5 && q < 0.58 && !inLane(col[0], col[1])) set(col[0], floorY, col[1], hardened);
+                if (q > 0.5 && q < 0.58 && !inLane(col[0], col[1])) set(col[0], floorY, col[1], b(Blocks.WARPED_HYPHAE));
             }
             ceilingLights(lumen, 0.05, 61);
         }
@@ -424,6 +496,217 @@ public final class HiveBuilder {
             ceilingWebs(0.07);
             ceilingLights(lumen, 0.03, 81);
         }
+
+        // -------------------------------------------------------------- Nether theme dressing
+
+        /** Floor column whose floor block is the given block and whose space above is still empty. */
+        boolean openOn(int[] col, Block ground) {
+            int x = col[0], z = col[1];
+            return canSet(x, floorY, z) && get(x, floorY, z).isAir() && get(x, floorY - 1, z).is(ground);
+        }
+
+        /** Vegetation, vines and features of the room's Nether biome, added after the room type's own decoration. */
+        void themeDecor() {
+            switch (theme) {
+                case CRIMSON_FOREST -> {
+                    for (int[] col : shape.columns) {
+                        if (!openOn(col, Blocks.CRIMSON_NYLIUM)) continue;
+                        double h = hash(col[0], floorY, col[1], 100);
+                        if (h < 0.04) set(col[0], floorY, col[1], b(Blocks.CRIMSON_FUNGUS));
+                        else if (h < 0.16) set(col[0], floorY, col[1], b(Blocks.CRIMSON_ROOTS));
+                    }
+                    hangingVines(Blocks.WEEPING_VINES, Blocks.WEEPING_VINES_PLANT, 0.06, 101);
+                    if (room.type == RoomType.BROOD_CHAMBER) {
+                        int[] c = pick(free(0.4, 0.7));
+                        if (c != null) hugeFungus(c, false);
+                    }
+                }
+                case WARPED_FOREST -> {
+                    for (int[] col : shape.columns) {
+                        if (!openOn(col, Blocks.WARPED_NYLIUM)) continue;
+                        double h = hash(col[0], floorY, col[1], 110);
+                        if (h < 0.04) set(col[0], floorY, col[1], b(Blocks.WARPED_FUNGUS));
+                        else if (h < 0.14) set(col[0], floorY, col[1], b(Blocks.WARPED_ROOTS));
+                        else if (h < 0.26) set(col[0], floorY, col[1], b(Blocks.NETHER_SPROUTS));
+                        else if (h < 0.29 && !inLane(col[0], col[1])) risingVines(col, 112);
+                    }
+                    for (int[] col : shape.columns) {
+                        if (openOn(col, Blocks.CRIMSON_NYLIUM) && hash(col[0], floorY, col[1], 113) < 0.1)
+                            set(col[0], floorY, col[1], b(Blocks.CRIMSON_ROOTS));
+                    }
+                    hangingVines(Blocks.WEEPING_VINES, Blocks.WEEPING_VINES_PLANT, 0.015, 114);
+                }
+                case SOUL_SAND_VALLEY -> {
+                    for (int[] col : shape.columns) {
+                        if (inLane(col[0], col[1])) continue;
+                        if (openOn(col, Blocks.SOUL_SOIL) && hash(col[0], floorY, col[1], 120) < 0.04)
+                            set(col[0], floorY, col[1], b(Blocks.SOUL_FIRE));
+                    }
+                    // Basalt columns and the bleached ribs of something large.
+                    List<int[]> spots = free(0.3, 0.8);
+                    int columns = 2 + rnd.nextInt(2);
+                    for (int i = 0; i < columns; i++) {
+                        int[] c = pick(spots);
+                        if (c != null) column(c, b(Blocks.BASALT), 2 + rnd.nextInt(4));
+                    }
+                    int[] rib = pick(free(0.2, 0.6));
+                    if (rib != null) fossil(rib);
+                }
+                case BASALT_DELTAS -> {
+                    for (int[] col : free(0.25, 1.0)) {
+                        double h = hash(col[0], floorY, col[1], 130);
+                        if (h < 0.03 && get(col[0], floorY, col[1]).isAir()) column(col, b(Blocks.BASALT), 1 + (int) (h * 100));
+                    }
+                    if (room.type == RoomType.TUNNEL_JUNCTION || room.type == RoomType.QUEEN_CHAMBER) {
+                        int pools = room.type == RoomType.QUEEN_CHAMBER ? 2 + rnd.nextInt(2) : rnd.nextInt(2);
+                        List<int[]> spots = free(0.4, 0.75);
+                        for (int i = 0; i < pools; i++) {
+                            int[] c = pick(spots);
+                            if (c != null) lavaPool(c);
+                        }
+                    }
+                }
+                case NETHER_WASTES -> {
+                    for (int[] col : free(0.0, 1.0)) {
+                        double h = hash(col[0], floorY, col[1], 140);
+                        if (!openOn(col, Blocks.NETHERRACK)) continue;
+                        if (h < 0.03) set(col[0], floorY, col[1], b(Blocks.RED_MUSHROOM));
+                        else if (h < 0.06) set(col[0], floorY, col[1], b(Blocks.BROWN_MUSHROOM));
+                    }
+                    int clusters = 1 + rnd.nextInt(3);
+                    for (int i = 0; i < clusters; i++) {
+                        int[] c = pick(free(0.0, 0.7));
+                        if (c != null) glowstoneCluster(c);
+                    }
+                }
+                case FORTRESS -> {
+                    for (int[] col : free(0.3, 1.0)) {
+                        double h = hash(col[0], floorY, col[1], 150);
+                        int top = floorY + col[2] - 1;
+                        if (h < 0.025 && col[2] >= 6) {
+                            int len = 2 + (int) (hash(col[0], top, col[1], 151) * 3);
+                            for (int y = top; y > top - len; y--) set(col[0], y, col[1], b(Blocks.CHAIN));
+                        } else if (h < 0.035 && get(col[0], floorY, col[1]).isAir()) {
+                            set(col[0], floorY, col[1], b(Blocks.POLISHED_BLACKSTONE_BRICK_WALL));
+                        } else if (h < 0.045 && get(col[0], floorY, col[1]).isAir()) {
+                            set(col[0], floorY, col[1], b(Blocks.NETHER_BRICK_SLAB));
+                        } else if (h < 0.05 && get(col[0], floorY, col[1]).isAir()) {
+                            set(col[0], floorY, col[1], b(Blocks.BLACKSTONE_SLAB));
+                        } else if (h < 0.06 && get(col[0], floorY, col[1]).isAir()) {
+                            set(col[0], floorY, col[1], b(Blocks.NETHER_BRICK_FENCE));
+                        } else if (h < 0.065 && get(col[0], floorY, col[1]).isAir()) {
+                            set(col[0], floorY, col[1], b(Blocks.NETHER_BRICK_STAIRS));
+                        } else if (h < 0.07 && get(col[0], floorY, col[1]).isAir()) {
+                            set(col[0], floorY, col[1], b(Blocks.POLISHED_BLACKSTONE_BRICK_STAIRS));
+                        }
+                    }
+                    // The fortress keeps a nether wart garden on soul sand, as nether fortresses do.
+                    int[] c = pick(free(0.5, 0.8));
+                    if (c != null) {
+                        for (int[] col : free(0.45, 0.9)) {
+                            double dx = col[0] - c[0], dz = col[1] - c[1];
+                            if (dx * dx + dz * dz > 4 || !get(col[0], floorY, col[1]).isAir()) continue;
+                            set(col[0], floorY - 1, col[1], b(Blocks.SOUL_SAND));
+                            set(col[0], floorY, col[1], Blocks.NETHER_WART.defaultBlockState().setValue(NetherWartBlock.AGE, 3));
+                        }
+                    }
+                }
+            }
+        }
+
+        /** Vines hanging from the ceiling: the tip at the bottom, the plant part above it. */
+        void hangingVines(Block tip, Block plant, double chance, int salt) {
+            for (int[] col : shape.columns) {
+                int top = floorY + col[2] - 1;
+                if (col[2] < 4 || hash(col[0], top, col[1], salt) >= chance || !sturdy(col[0], top + 1, col[1], Direction.DOWN)) continue;
+                if (!get(col[0], top, col[1]).isAir()) continue;
+                int len = 1 + (int) (hash(col[0], top, col[1], salt + 1) * Math.min(4, col[2] - 3));
+                for (int i = 0; i < len; i++) set(col[0], top - i, col[1], b(i == len - 1 ? tip : plant));
+            }
+        }
+
+        /** Twisting vines growing up from the floor: the plant part below, the tip on top. */
+        void risingVines(int[] col, int salt) {
+            int len = 1 + (int) (hash(col[0], floorY, col[1], salt) * Math.min(5, col[2] - 2));
+            for (int i = 0; i < len; i++) set(col[0], floorY + i, col[1], b(i == len - 1 ? Blocks.TWISTING_VINES : Blocks.TWISTING_VINES_PLANT));
+        }
+
+        /** A huge crimson or warped fungus: stem, a wart-block cap with shroomlights, and vines under a crimson cap. */
+        void hugeFungus(int[] c, boolean crimson) {
+            if (c[2] < 7) return;
+            int stem = Math.min(c[2] - 3, 3 + rnd.nextInt(3));
+            BlockState stemState = b(crimson ? Blocks.CRIMSON_STEM : Blocks.WARPED_STEM);
+            BlockState wart = b(crimson ? Blocks.NETHER_WART_BLOCK : Blocks.WARPED_WART_BLOCK);
+            for (int y = floorY; y < floorY + stem; y++) set(c[0], y, c[1], stemState);
+            int capY = floorY + stem;
+            for (int dy = 0; dy <= 1; dy++) {
+                int r = dy == 0 ? 2 : 1;
+                for (int dx = -r; dx <= r; dx++) {
+                    for (int dz = -r; dz <= r; dz++) {
+                        if (Math.abs(dx) == r && Math.abs(dz) == r && r > 1) continue;
+                        int x = c[0] + dx, y = capY + dy, z = c[1] + dz;
+                        if (!shape.isInterior(x, y, z)) continue;
+                        set(x, y, z, hash(x, y, z, 160) < 0.12 ? b(Blocks.SHROOMLIGHT) : wart);
+                        if (crimson && dy == 0 && (dx != 0 || dz != 0) && hash(x, y, z, 161) < 0.35)
+                            set(x, y - 1, z, b(Blocks.WEEPING_VINES));
+                    }
+                }
+            }
+        }
+
+        /** A pillar of {@code height} blocks standing on the floor. */
+        void column(int[] col, BlockState state, int height) {
+            for (int y = floorY; y < floorY + Math.min(height, col[2] - 1); y++) set(col[0], y, col[1], state);
+        }
+
+        /** Bone block ribs arching over a floor spot. */
+        void fossil(int[] c) {
+            boolean alongX = rnd.nextBoolean();
+            for (int i = -2; i <= 2; i += 2) {
+                for (int s = -1; s <= 1; s += 2) {
+                    for (int h = 0; h < 3; h++) {
+                        int off = s * (h < 2 ? 2 : 1);
+                        int x = c[0] + (alongX ? i : off), z = c[1] + (alongX ? off : i);
+                        if (shape.isInterior(x, floorY + h, z) && !inLane(x, z)) set(x, floorY + h, z, b(Blocks.BONE_BLOCK));
+                    }
+                }
+            }
+        }
+
+        /** A shallow lava pool sunk into the floor, only where every side is solid floor. */
+        void lavaPool(int[] c) {
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    int x = c[0] + dx, z = c[1] + dz;
+                    if (Math.abs(dx) + Math.abs(dz) == 2 && hash(x, floorY, z, 170) < 0.5) continue;
+                    if (inLane(x, z) || !enclosed(x, z)) continue;
+                    set(x, floorY - 1, z, b(Blocks.LAVA));
+                }
+            }
+        }
+
+        /** True if a floor column and its four neighbours are all room floor (so lava there cannot spill out). */
+        boolean enclosed(int x, int z) {
+            int[][] around = {{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+            for (int[] o : around) {
+                int[] col = column(x + o[0], z + o[1]);
+                if (col == null || q(col) > 0.85) return false;
+            }
+            return true;
+        }
+
+        /** A clump of glowstone hanging from the ceiling. */
+        void glowstoneCluster(int[] c) {
+            int top = floorY + c[2] - 1;
+            if (c[2] < 6) return;
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dy = 0; dy <= 1; dy++) {
+                        int x = c[0] + dx, y = top - dy, z = c[1] + dz;
+                        if (dy == 1 && Math.abs(dx) + Math.abs(dz) > 1) continue;
+                        if (shape.isInterior(x, y, z) && hash(x, y, z, 180) < 0.8) set(x, y, z, b(Blocks.GLOWSTONE));
+                    }
+        }
     }
 
     // ------------------------------------------------------------------ tunnels
@@ -449,7 +732,12 @@ public final class HiveBuilder {
                     || current.is(ModBlocks.RESIN_COCOON.get())) continue;
             if (shape.tube.contains(HiveGeometry.pack(x, y + 1, z))) set(x, y, z, resin);
             else if (shape.tube.contains(HiveGeometry.pack(x, y - 1, z)) && HiveGeometry.hash01(t.seed, x, y, z) < 0.04) set(x, y, z, lumen);
-            else set(x, y, z, HiveGeometry.hash01(t.seed, x, y, z) < 0.015 ? lumen : hardened);
+            else {
+                double h = HiveGeometry.hash01(t.seed, x, y, z);
+                if (h < 0.015) set(x, y, z, lumen);
+                else if (tier >= 4 && h < 0.3) set(x, y, z, h < 0.17 ? b(Blocks.NETHER_BRICKS) : b(Blocks.POLISHED_BLACKSTONE_BRICKS));
+                else set(x, y, z, hardened);
+            }
         }
 
         // Cobwebs sit on solid floor or hang from a solid ceiling, never in open air (such as where an

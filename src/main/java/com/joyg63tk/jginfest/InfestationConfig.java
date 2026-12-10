@@ -77,17 +77,21 @@ public final class InfestationConfig {
 
     public static final ModConfigSpec.ConfigValue<List<? extends String>> MINERALS_TIER_1 = stringList("tier1", List.of(
             "minecraft:coal_ore,4,5,9", "minecraft:copper_ore,4,4,8", "minecraft:iron_ore,2,3,6",
-            "minecraft:coal,4,6,16", "minecraft:raw_copper,4,4,12", "minecraft:raw_iron,3,2,8", "minecraft:flint,2,2,6"));
+            "minecraft:coal,4,6,16", "minecraft:raw_copper,4,4,12", "minecraft:raw_iron,3,2,8", "minecraft:flint,2,2,6",
+            "minecraft:nether_quartz_ore,3,4,8", "minecraft:quartz,3,4,12"));
     public static final ModConfigSpec.ConfigValue<List<? extends String>> MINERALS_TIER_2 = stringList("tier2", List.of(
             "minecraft:iron_ore,4,4,8", "minecraft:copper_ore,2,6,10", "minecraft:gold_ore,2,3,5",
             "minecraft:redstone_ore,2,3,6", "minecraft:lapis_ore,2,3,6",
             "minecraft:raw_iron,4,4,12", "minecraft:raw_copper,2,8,16", "minecraft:raw_gold,3,2,6",
-            "minecraft:redstone,3,6,16", "minecraft:lapis_lazuli,3,4,10"));
+            "minecraft:redstone,3,6,16", "minecraft:lapis_lazuli,3,4,10",
+            "minecraft:nether_gold_ore,3,4,8", "minecraft:nether_quartz_ore,2,4,8", "minecraft:quartz,2,6,16",
+            "minecraft:glowstone_dust,2,6,16"));
     public static final ModConfigSpec.ConfigValue<List<? extends String>> MINERALS_TIER_3 = stringList("tier3", List.of(
             "minecraft:iron_ore,3,6,10", "minecraft:gold_ore,3,4,8", "minecraft:redstone_ore,2,4,8",
             "minecraft:emerald_ore,1,2,4", "minecraft:diamond_ore,1,1,3", "minecraft:amethyst_block,2,4,8",
             "minecraft:raw_iron,3,8,16", "minecraft:raw_gold,4,4,10", "minecraft:emerald,2,2,5",
-            "minecraft:diamond,1,1,3", "minecraft:amethyst_shard,2,4,10", "minecraft:quartz,2,6,16"));
+            "minecraft:diamond,1,1,3", "minecraft:amethyst_shard,2,4,10", "minecraft:quartz,2,6,16",
+            "minecraft:nether_gold_ore,2,6,10", "minecraft:ancient_debris,1,1,1", "minecraft:glowstone_dust,2,8,16"));
     public static final ModConfigSpec.ConfigValue<List<? extends String>> MINERALS_TIER_4 = stringList("tier4", List.of(
             "minecraft:deepslate_gold_ore,3,6,10", "minecraft:deepslate_diamond_ore,2,3,6",
             "minecraft:deepslate_emerald_ore,2,3,5", "minecraft:raw_gold_block,1,1,2", "minecraft:ancient_debris,1,1,2",
