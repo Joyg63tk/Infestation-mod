@@ -2,8 +2,10 @@ package com.joyg63tk.jginfest;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
 
+import java.util.List;
+
 /**
- * Common (server + client) configuration. Gameplay options will be added here as features land.
+ * Common (server + client) configuration.
  */
 public final class InfestationConfig {
     private static final ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
@@ -12,7 +14,148 @@ public final class InfestationConfig {
             .comment("Placeholder: when arthropod spawning is implemented, replace vanilla hostile mob spawns.")
             .define("replaceVanillaHostiles", true);
 
+    // ------------------------------------------------------------------ hive generation
+    static {
+        BUILDER.comment("Hive structure generation. How often hives generate is set by the datapack file",
+                "data/jginfest/worldgen/structure_set/hive.json (spacing and separation, in chunks).").push("hive");
+    }
+
+    public static final ModConfigSpec.DoubleValue SIZE_MULTIPLIER = BUILDER
+            .comment("Scales how many rooms a hive has and how far it reaches from its core. Room sizes do not change.",
+                    "0.5 suits low spec servers and debugging. Every hive keeps at least 2 rooms.",
+                    "Values above 2 are experimental: very large hives take longer to generate and, once mobs exist,",
+                    "a tier 4 hive at 5x could field around 200 live mobs, far over the vanilla hostile cap of 70.")
+            .defineInRange("sizeMultiplier", 1.0, 0.5, 5.0);
+
+    public static final ModConfigSpec.IntValue SPAWN_PROTECTION_RADIUS = BUILDER
+            .comment("No hive generates within this many blocks of world spawn.")
+            .defineInRange("spawnProtectionRadius", 300, 0, 100000);
+
+    public static final ModConfigSpec.IntValue NEAR_SPAWN_RADIUS = BUILDER
+            .comment("Hives closer than this to world spawn never start above nearSpawnMaxTier.")
+            .defineInRange("nearSpawnRadius", 1000, 0, 100000);
+
+    public static final ModConfigSpec.IntValue NEAR_SPAWN_MAX_TIER = BUILDER
+            .defineInRange("nearSpawnMaxTier", 2, 1, 4);
+
+    public static final ModConfigSpec.IntValue TIER_DISTANCE_STEP = BUILDER
+            .comment("Every this many blocks beyond the spawn protection radius makes a higher starting tier more likely.")
+            .defineInRange("tierDistanceStep", 1500, 50, 1000000);
+
+    public static final ModConfigSpec.IntValue TIER_DAY_STEP = BUILDER
+            .comment("Every this many in-game days makes a higher starting tier more likely for newly generated hives.")
+            .defineInRange("tierDayStep", 20, 1, 100000);
+
+    public static final ModConfigSpec.DoubleValue HIGHER_TIER_CHANCE = BUILDER
+            .comment("Base chance for a new hive to start one tier higher, before distance and days are added.")
+            .defineInRange("higherTierChance", 0.12, 0.0, 1.0);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> ROOM_COUNT_MIN = BUILDER
+            .comment("Minimum rooms per tier (Burrow, Nest, Hive, Fortress), queen chamber included, before the multiplier.")
+            .defineList("roomCountMin", List.of(3, 8, 15, 25), () -> 3, o -> o instanceof Integer i && i >= 1);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> ROOM_COUNT_MAX = BUILDER
+            .comment("Maximum rooms per tier, queen chamber included, before the multiplier.")
+            .defineList("roomCountMax", List.of(5, 12, 22, 35), () -> 5, o -> o instanceof Integer i && i >= 1);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> REACH = BUILDER
+            .comment("How far room centres may be from the core, per tier, in blocks, before the multiplier.")
+            .defineList("reach", List.of(32, 56, 80, 112), () -> 32, o -> o instanceof Integer i && i >= 8);
+
+    public static final ModConfigSpec.DoubleValue TUNNEL_COBWEB_CHANCE = BUILDER
+            .comment("Chance for each walkway block of a tunnel to hold a cobweb. Arthropods will walk through them",
+                    "unhindered; players are slowed. Ceiling corners get twice this chance.")
+            .defineInRange("tunnelCobwebChance", 0.05, 0.0, 1.0);
+
+    static {
+        BUILDER.comment("Mineral stockpile rooms. One list per tier; a room uses the list for the hive's current tier.",
+                "Entry format: id,weight,min,max  (weight, min and max are optional).",
+                "The id can be a block, an item, a block tag (#c:ores/tin) or an item tag (#c:gems).",
+                "Blocks are piled into heaps of min to max blocks. Items are packed into cocoons as stacks of min to max.",
+                "Ids from other mods work; unknown ids are skipped with a warning in the log.").push("minerals");
+    }
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> MINERALS_TIER_1 = stringList("tier1", List.of(
+            "minecraft:coal_ore,4,5,9", "minecraft:copper_ore,4,4,8", "minecraft:iron_ore,2,3,6",
+            "minecraft:coal,4,6,16", "minecraft:raw_copper,4,4,12", "minecraft:raw_iron,3,2,8", "minecraft:flint,2,2,6"));
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> MINERALS_TIER_2 = stringList("tier2", List.of(
+            "minecraft:iron_ore,4,4,8", "minecraft:copper_ore,2,6,10", "minecraft:gold_ore,2,3,5",
+            "minecraft:redstone_ore,2,3,6", "minecraft:lapis_ore,2,3,6",
+            "minecraft:raw_iron,4,4,12", "minecraft:raw_copper,2,8,16", "minecraft:raw_gold,3,2,6",
+            "minecraft:redstone,3,6,16", "minecraft:lapis_lazuli,3,4,10"));
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> MINERALS_TIER_3 = stringList("tier3", List.of(
+            "minecraft:iron_ore,3,6,10", "minecraft:gold_ore,3,4,8", "minecraft:redstone_ore,2,4,8",
+            "minecraft:emerald_ore,1,2,4", "minecraft:diamond_ore,1,1,3", "minecraft:amethyst_block,2,4,8",
+            "minecraft:raw_iron,3,8,16", "minecraft:raw_gold,4,4,10", "minecraft:emerald,2,2,5",
+            "minecraft:diamond,1,1,3", "minecraft:amethyst_shard,2,4,10", "minecraft:quartz,2,6,16"));
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> MINERALS_TIER_4 = stringList("tier4", List.of(
+            "minecraft:deepslate_gold_ore,3,6,10", "minecraft:deepslate_diamond_ore,2,3,6",
+            "minecraft:deepslate_emerald_ore,2,3,5", "minecraft:raw_gold_block,1,1,2", "minecraft:ancient_debris,1,1,2",
+            "minecraft:raw_gold,3,8,16", "minecraft:diamond,3,2,6", "minecraft:emerald,3,4,10",
+            "minecraft:amethyst_shard,2,8,16", "minecraft:netherite_scrap,1,1,2"));
+
+    static {
+        BUILDER.pop();
+        BUILDER.comment("Scavenger stash rooms: the hive's treasure room. Each cocoon rolls one loot table from the list",
+                "for the hive's current tier. Entry format: loot_table_id,weight  (weight is optional).",
+                "Loot tables from other mods and datapacks work.").push("loot");
+    }
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> LOOT_TIER_1 = stringList("tier1", List.of(
+            "minecraft:chests/simple_dungeon,3", "minecraft:chests/abandoned_mineshaft,3",
+            "minecraft:chests/shipwreck_supply,2", "minecraft:chests/village/village_toolsmith,1"));
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> LOOT_TIER_2 = stringList("tier2", List.of(
+            "minecraft:chests/simple_dungeon,2", "minecraft:chests/abandoned_mineshaft,2",
+            "minecraft:chests/desert_pyramid,2", "minecraft:chests/jungle_temple,2",
+            "minecraft:chests/pillager_outpost,2", "minecraft:chests/ruined_portal,2",
+            "minecraft:chests/shipwreck_treasure,1"));
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> LOOT_TIER_3 = stringList("tier3", List.of(
+            "minecraft:chests/desert_pyramid,1", "minecraft:chests/jungle_temple,1",
+            "minecraft:chests/buried_treasure,2", "minecraft:chests/stronghold_corridor,2",
+            "minecraft:chests/nether_bridge,2", "minecraft:chests/woodland_mansion,2",
+            "minecraft:chests/ancient_city,1", "minecraft:chests/bastion_other,1"));
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> LOOT_TIER_4 = stringList("tier4", List.of(
+            "minecraft:chests/ancient_city,3", "minecraft:chests/bastion_treasure,2",
+            "minecraft:chests/end_city_treasure,2", "minecraft:chests/woodland_mansion,2",
+            "minecraft:chests/stronghold_corridor,1", "minecraft:chests/buried_treasure,1"));
+
+    static {
+        BUILDER.pop(); // loot
+        BUILDER.pop(); // hive
+    }
+
     static final ModConfigSpec SPEC = BUILDER.build();
+
+    private static ModConfigSpec.ConfigValue<List<? extends String>> stringList(String name, List<String> defaults) {
+        return BUILDER.defineListAllowEmpty(name, defaults, () -> "", o -> o instanceof String);
+    }
+
+    public static List<? extends String> minerals(int tier) {
+        return switch (Math.max(1, Math.min(4, tier))) {
+            case 1 -> MINERALS_TIER_1.get();
+            case 2 -> MINERALS_TIER_2.get();
+            case 3 -> MINERALS_TIER_3.get();
+            default -> MINERALS_TIER_4.get();
+        };
+    }
+
+    public static List<? extends String> loot(int tier) {
+        return switch (Math.max(1, Math.min(4, tier))) {
+            case 1 -> LOOT_TIER_1.get();
+            case 2 -> LOOT_TIER_2.get();
+            case 3 -> LOOT_TIER_3.get();
+            default -> LOOT_TIER_4.get();
+        };
+    }
+
+    /** Reads a per-tier integer list, falling back to the defaults if the list is too short. */
+    public static int[] perTier(ModConfigSpec.ConfigValue<List<? extends Integer>> value, int[] fallback) {
+        List<? extends Integer> list = value.get();
+        if (list.size() < 4) return fallback;
+        int[] out = new int[4];
+        for (int i = 0; i < 4; i++) out[i] = list.get(i);
+        return out;
+    }
 
     private InfestationConfig() {}
 }

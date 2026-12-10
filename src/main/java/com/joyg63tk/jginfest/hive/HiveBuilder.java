@@ -1,0 +1,505 @@
+package com.joyg63tk.jginfest.hive;
+
+import com.joyg63tk.jginfest.InfestationConfig;
+import com.joyg63tk.jginfest.block.ResinCocoonBlock;
+import com.joyg63tk.jginfest.block.entity.ResinCocoonBlockEntity;
+import com.joyg63tk.jginfest.hive.plan.Door;
+import com.joyg63tk.jginfest.hive.plan.HiveGeometry;
+import com.joyg63tk.jginfest.hive.plan.HiveGeometry.RoomShape;
+import com.joyg63tk.jginfest.hive.plan.HiveGeometry.TunnelShape;
+import com.joyg63tk.jginfest.hive.plan.PlannedRoom;
+import com.joyg63tk.jginfest.hive.plan.PlannedTunnel;
+import com.joyg63tk.jginfest.registry.ModBlocks;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.storage.loot.LootTable;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Random;
+import java.util.function.Consumer;
+
+/**
+ * Turns planned rooms and tunnels into blocks. The same code runs during world generation (one chunk at a
+ * time, clipped to that chunk) and at runtime (whole element at once, when a hive grows). To give identical
+ * results either way, every random choice comes from the element's own seed or from a position hash, and
+ * never depends on what is already in the world; reading the world only decides whether one block is set.
+ */
+public final class HiveBuilder {
+    private static final ResourceKey<LootTable> LARDER_LOOT =
+            ResourceKey.create(Registries.LOOT_TABLE, ResourceLocation.fromNamespaceAndPath("jginfest", "hive/larder"));
+    /** Decorations keep this far away from the line between a room's centre and each of its doors. */
+    private static final double LANE = 4.0;
+
+    private final WorldGenLevel level;
+    private final BoundingBox clip;
+    private final int tier;
+    private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+
+    private final BlockState air = Blocks.AIR.defaultBlockState();
+    private final BlockState resin = ModBlocks.HIVE_RESIN.get().defaultBlockState();
+    private final BlockState hardened = ModBlocks.HARDENED_RESIN.get().defaultBlockState();
+    private final BlockState chitin = ModBlocks.CHITIN_PLATING.get().defaultBlockState();
+    private final BlockState lumen = ModBlocks.LUMEN_POD.get().defaultBlockState();
+    private final BlockState egg = ModBlocks.HIVE_EGG.get().defaultBlockState();
+    private final BlockState web = Blocks.COBWEB.defaultBlockState();
+
+    /**
+     * @param clip only blocks inside this box are changed (the chunk being generated, or the element's box)
+     * @param tier the hive's current tier; decides the queen chamber's size and which loot lists are used
+     */
+    public HiveBuilder(WorldGenLevel level, BoundingBox clip, int tier) {
+        this.level = level;
+        this.clip = clip;
+        this.tier = Math.max(1, Math.min(4, tier));
+    }
+
+    // ------------------------------------------------------------------ block access
+
+    private boolean canSet(int x, int y, int z) {
+        return clip.isInside(x, y, z) && !level.isOutsideBuildHeight(y);
+    }
+
+    private void set(int x, int y, int z, BlockState state) {
+        if (!canSet(x, y, z)) return;
+        cursor.set(x, y, z);
+        BlockState current = level.getBlockState(cursor);
+        if (current.is(ModBlocks.HIVE_CORE.get()) || current.is(Blocks.BEDROCK)) return;
+        level.setBlock(cursor, state, Block.UPDATE_CLIENTS);
+    }
+
+    private void set(long packed, BlockState state) {
+        set(HiveGeometry.x(packed), HiveGeometry.y(packed), HiveGeometry.z(packed), state);
+    }
+
+    private BlockState get(int x, int y, int z) {
+        return level.getBlockState(cursor.set(x, y, z));
+    }
+
+    // ------------------------------------------------------------------ rooms
+
+    /** Builds a room: carves its dome, seals it with a resin shell, then decorates it by type. */
+    public void buildRoom(PlannedRoom room) {
+        RoomShape shape = HiveGeometry.roomShape(room, tier);
+        LinkedHashSet<Long> inner = HiveGeometry.shell(shape.interior);
+        LinkedHashSet<Long> both = new LinkedHashSet<>(shape.interior);
+        both.addAll(inner);
+        LinkedHashSet<Long> outer = HiveGeometry.shell(both);
+        long seed = room.seed;
+
+        for (long p : shape.interior) set(p, air);
+        BlockState outerState = tier >= 3 ? chitin : hardened;
+        for (long p : outer) set(p, outerState);
+        for (long p : inner) {
+            int x = HiveGeometry.x(p), y = HiveGeometry.y(p), z = HiveGeometry.z(p);
+            double h = HiveGeometry.hash01(seed, x, y, z);
+            BlockState state;
+            if (shape.isInterior(x, y + 1, z)) state = resin;                       // floor
+            else if (shape.isInterior(x, y - 1, z)) state = h < 0.025 ? lumen : hardened; // ceiling
+            else state = h < 0.25 ? resin : (h < 0.27 ? lumen : hardened);       // wall
+            set(p, state);
+        }
+
+        Decor d = new Decor(room, shape);
+        switch (room.type) {
+            case QUEEN_CHAMBER -> d.queen();
+            case BROOD_CHAMBER -> d.brood();
+            case MUSHROOM_FARM -> d.mushroomFarm();
+            case LARDER -> d.larder();
+            case GUARD_POST -> d.guardPost();
+            case TUNNEL_JUNCTION -> d.junction();
+            case GRAZER_PEN -> d.grazerPen();
+            case MINERAL_STOCKPILE -> d.mineralStockpile();
+            case SCAVENGER_STASH -> d.scavengerStash();
+        }
+    }
+
+    /** Per-room decoration helpers. */
+    private final class Decor {
+        final PlannedRoom room;
+        final RoomShape shape;
+        final Random rnd;
+        final int floorY;
+
+        Decor(PlannedRoom room, RoomShape shape) {
+            this.room = room;
+            this.shape = shape;
+            this.rnd = new Random(room.seed ^ 0x5DEECE66DL);
+            this.floorY = room.floorY;
+        }
+
+        double hash(int x, int y, int z, int salt) {
+            return HiveGeometry.hash01(room.seed + salt * 0x632BE59BD9B4E019L, x, y, z);
+        }
+
+        double q(int[] col) {
+            return col[3] / 1000.0;
+        }
+
+        boolean inLane(int x, int z) {
+            for (Door door : room.doors) {
+                double ax = room.cx, az = room.cz, bx = door.x(), bz = door.z();
+                double vx = bx - ax, vz = bz - az, len2 = vx * vx + vz * vz;
+                double t = len2 == 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / len2));
+                double dx = x - (ax + t * vx), dz = z - (az + t * vz);
+                if (dx * dx + dz * dz < LANE * LANE) return true;
+            }
+            return false;
+        }
+
+        /** Floor columns away from the door lanes, within the given band of q (0 centre, 1 wall). */
+        List<int[]> free(double qMin, double qMax) {
+            List<int[]> out = new ArrayList<>();
+            for (int[] col : shape.columns) {
+                double q = q(col);
+                if (q >= qMin && q <= qMax && !inLane(col[0], col[1])) out.add(col);
+            }
+            return out;
+        }
+
+        @Nullable
+        int[] pick(List<int[]> cols) {
+            return cols.isEmpty() ? null : cols.get(rnd.nextInt(cols.size()));
+        }
+
+        int[] column(int x, int z) {
+            for (int[] col : shape.columns) if (col[0] == x && col[1] == z) return col;
+            return null;
+        }
+
+        void ceilingLights(BlockState light, double chance, int salt) {
+            for (int[] col : shape.columns) {
+                int top = floorY + col[2];
+                if (hash(col[0], top, col[1], salt) < chance) set(col[0], top, col[1], light);
+            }
+        }
+
+        void ceilingWebs(double chance) {
+            for (int[] col : shape.columns) {
+                int top = floorY + col[2] - 1;
+                if (col[2] >= 4 && hash(col[0], top, col[1], 7) < chance) set(col[0], top, col[1], web);
+            }
+        }
+
+        /** A rough mound of blocks around a floor column, at most {@code count} blocks. */
+        void heap(int cx, int cz, int count, java.util.function.Supplier<BlockState> block) {
+            int placed = 0;
+            for (int layer = 0; layer < 3 && placed < count; layer++) {
+                double radius = 2.2 - layer * 0.8;
+                int r = (int) Math.ceil(radius);
+                for (int dx = -r; dx <= r && placed < count; dx++) {
+                    for (int dz = -r; dz <= r && placed < count; dz++) {
+                        if (dx * dx + dz * dz > radius * radius) continue;
+                        int x = cx + dx, z = cz + dz, y = floorY + layer;
+                        if (!shape.isInterior(x, y, z) || inLane(x, z)) continue;
+                        if (layer > 0 && !shape.isInterior(x, y + 1, z)) continue;
+                        BlockState state = block.get();
+                        set(x, y, z, state);
+                        placed++;
+                    }
+                }
+            }
+        }
+
+        void cocoon(int x, int z, boolean hanging, Consumer<ResinCocoonBlockEntity> fill) {
+            int[] col = column(x, z);
+            if (col == null) return;
+            int y = hanging ? floorY + col[2] - 1 : floorY;
+            if (hanging && col[2] < 5) y = floorY;
+            BlockState state = ModBlocks.RESIN_COCOON.get().defaultBlockState()
+                    .setValue(ResinCocoonBlock.HANGING, y != floorY);
+            if (!canSet(x, y, z)) return;
+            set(x, y, z, state);
+            if (level.getBlockEntity(cursor.set(x, y, z)) instanceof ResinCocoonBlockEntity cocoon) fill.accept(cocoon);
+        }
+
+        void pillar(int x, int z, BlockState state) {
+            int[] col = column(x, z);
+            if (col == null) return;
+            for (int y = floorY; y < floorY + col[2]; y++) set(x, y, z, state);
+        }
+
+        // -------------------------------------------------------------- room types
+
+        void queen() {
+            double daisQ = 0.22;
+            for (int[] col : shape.columns) {
+                double q = q(col);
+                int x = col[0], z = col[1];
+                if (q < daisQ) set(x, floorY, z, hardened);
+                else if (q < daisQ + 0.1 && hash(x, floorY, z, 1) < 0.55) set(x, floorY - 1, z, Blocks.HONEY_BLOCK.defaultBlockState());
+                else if (q > 0.38 && q < 0.85 && !inLane(x, z) && hash(x, floorY, z, 2) < 0.16) set(x, floorY, z, egg);
+            }
+            set(room.cx, floorY + 1, room.cz, ModBlocks.HIVE_CORE.get().defaultBlockState());
+            if (tier >= 3) {
+                int pillars = 6;
+                for (int i = 0; i < pillars; i++) {
+                    double a = i * Math.PI * 2 / pillars + rnd.nextDouble() * 0.3;
+                    int x = room.cx + (int) Math.round(Math.cos(a) * shape.rx * 0.62);
+                    int z = room.cz + (int) Math.round(Math.sin(a) * shape.rz * 0.62);
+                    if (inLane(x, z)) continue;
+                    pillar(x, z, hardened);
+                    set(x, floorY + 2, z, lumen);
+                }
+            }
+            ceilingLights(lumen, 0.03, 3);
+        }
+
+        void brood() {
+            List<int[]> spots = free(0.0, 0.8);
+            int clusters = 3 + rnd.nextInt(3);
+            for (int i = 0; i < clusters; i++) {
+                int[] c = pick(spots);
+                if (c == null) break;
+                for (int[] col : spots) {
+                    double dx = col[0] - c[0], dz = col[1] - c[1];
+                    if (dx * dx + dz * dz <= 5.0 && hash(col[0], floorY, col[1], 10 + i) < 0.7) set(col[0], floorY, col[1], egg);
+                }
+            }
+            ceilingWebs(0.05);
+        }
+
+        void mushroomFarm() {
+            BlockState mycelium = Blocks.MYCELIUM.defaultBlockState(), podzol = Blocks.PODZOL.defaultBlockState();
+            for (int[] col : shape.columns) {
+                int x = col[0], z = col[1];
+                if (inLane(x, z)) continue;
+                set(x, floorY - 1, z, hash(x, 0, z, 20) < 0.6 ? mycelium : podzol);
+                double h = hash(x, floorY, z, 21);
+                if (h < 0.14) set(x, floorY, z, Blocks.RED_MUSHROOM.defaultBlockState());
+                else if (h < 0.28) set(x, floorY, z, Blocks.BROWN_MUSHROOM.defaultBlockState());
+            }
+            List<int[]> spots = free(0.25, 0.65);
+            int giants = 2 + rnd.nextInt(2);
+            for (int i = 0; i < giants; i++) {
+                int[] c = pick(spots);
+                if (c == null || c[2] < 6) continue;
+                boolean red = rnd.nextBoolean();
+                BlockState cap = (red ? Blocks.RED_MUSHROOM_BLOCK : Blocks.BROWN_MUSHROOM_BLOCK).defaultBlockState();
+                int stem = 2 + rnd.nextInt(2);
+                for (int y = floorY; y < floorY + stem; y++) set(c[0], y, c[1], Blocks.MUSHROOM_STEM.defaultBlockState());
+                for (int dx = -1; dx <= 1; dx++)
+                    for (int dz = -1; dz <= 1; dz++)
+                        if (shape.isInterior(c[0] + dx, floorY + stem, c[1] + dz)) set(c[0] + dx, floorY + stem, c[1] + dz, cap);
+            }
+            ceilingLights(Blocks.SHROOMLIGHT.defaultBlockState(), 0.03, 22);
+        }
+
+        void larder() {
+            List<int[]> wall = free(0.55, 0.85);
+            int heaps = 3 + rnd.nextInt(3);
+            for (int i = 0; i < heaps; i++) {
+                int[] c = pick(wall);
+                if (c == null) break;
+                int count = 4 + rnd.nextInt(6);
+                heap(c[0], c[1], count, () -> Blocks.HONEYCOMB_BLOCK.defaultBlockState());
+            }
+            for (int[] col : free(0.0, 0.5)) {
+                if (hash(col[0], 0, col[1], 30) < 0.12) set(col[0], floorY - 1, col[1], Blocks.HONEY_BLOCK.defaultBlockState());
+            }
+            List<int[]> spots = free(0.3, 0.75);
+            int cocoons = 3 + rnd.nextInt(3);
+            for (int i = 0; i < cocoons; i++) {
+                int[] c = pick(spots);
+                long lootSeed = rnd.nextLong();
+                if (c == null) continue;
+                cocoon(c[0], c[1], false, be -> be.setLootTable(LARDER_LOOT, lootSeed));
+            }
+        }
+
+        void guardPost() {
+            for (int i = 0; i < 4; i++) {
+                double a = Math.PI / 4 + i * Math.PI / 2;
+                int x = room.cx + (int) Math.round(Math.cos(a) * shape.rx * 0.5);
+                int z = room.cz + (int) Math.round(Math.sin(a) * shape.rz * 0.5);
+                if (!inLane(x, z)) pillar(x, z, hardened);
+            }
+            for (int[] col : free(0.7, 1.0)) {
+                double h = hash(col[0], floorY, col[1], 40);
+                if (h < 0.15) set(col[0], floorY, col[1], web);
+                else if (h < 0.2) set(col[0], floorY, col[1], Blocks.BONE_BLOCK.defaultBlockState());
+            }
+            ceilingLights(lumen, 0.04, 41);
+        }
+
+        void junction() {
+            ceilingWebs(0.12);
+            ceilingLights(lumen, 0.05, 50);
+            for (int[] col : free(0.6, 1.0)) if (hash(col[0], floorY, col[1], 51) < 0.1) set(col[0], floorY, col[1], web);
+        }
+
+        void grazerPen() {
+            BlockState moss = Blocks.MOSS_BLOCK.defaultBlockState();
+            for (int[] col : shape.columns) {
+                int x = col[0], z = col[1];
+                if (inLane(x, z)) continue;
+                set(x, floorY - 1, z, moss);
+                double h = hash(x, floorY, z, 60);
+                if (h < 0.25) set(x, floorY, z, Blocks.MOSS_CARPET.defaultBlockState());
+                else if (h < 0.4) set(x, floorY, z, Blocks.SHORT_GRASS.defaultBlockState());
+            }
+            // Honeydew pool in the middle.
+            for (int[] col : shape.columns) {
+                if (q(col) < 0.18) set(col[0], floorY - 1, col[1], Blocks.HONEY_BLOCK.defaultBlockState());
+            }
+            // Low resin dividers split the pen into stalls.
+            for (int[] col : shape.columns) {
+                double q = q(col);
+                if (q > 0.5 && q < 0.58 && !inLane(col[0], col[1])) set(col[0], floorY, col[1], hardened);
+            }
+            ceilingLights(lumen, 0.05, 61);
+        }
+
+        void mineralStockpile() {
+            List<HiveLoot.Mineral> all = HiveLoot.minerals(tier);
+            List<HiveLoot.Mineral> blocks = new ArrayList<>(), items = new ArrayList<>();
+            for (HiveLoot.Mineral m : all) (m.isBlock() ? blocks : items).add(m);
+            List<int[]> wall = free(0.45, 0.85);
+            int heaps = blocks.isEmpty() ? 0 : Math.min(7, 2 + tier + rnd.nextInt(2));
+            for (int i = 0; i < heaps; i++) {
+                HiveLoot.Mineral m = HiveLoot.pickWeighted(blocks, HiveLoot.Mineral::weight, rnd);
+                int[] c = pick(wall);
+                if (m == null || c == null) continue;
+                int count = m.min() + rnd.nextInt(m.max() - m.min() + 1);
+                long heapSeed = rnd.nextLong();
+                Random heapRnd = new Random(heapSeed);
+                heap(c[0], c[1], count, () -> m.blocks().get(heapRnd.nextInt(m.blocks().size())).defaultBlockState());
+            }
+            List<int[]> spots = free(0.2, 0.7);
+            int cocoons = items.isEmpty() ? 0 : (blocks.isEmpty() ? 4 : 2) + tier / 2 + rnd.nextInt(2);
+            for (int i = 0; i < cocoons; i++) {
+                int stacks = 1 + rnd.nextInt(3);
+                List<ItemStack> contents = new ArrayList<>();
+                for (int s = 0; s < stacks; s++) {
+                    HiveLoot.Mineral m = HiveLoot.pickWeighted(items, HiveLoot.Mineral::weight, rnd);
+                    if (m != null) contents.add(HiveLoot.stackOf(m, rnd));
+                }
+                int[] c = pick(spots);
+                if (c == null) continue;
+                cocoon(c[0], c[1], false, be -> contents.forEach(st -> be.addItem(st.copy())));
+            }
+            ceilingLights(lumen, 0.03, 70);
+        }
+
+        void scavengerStash() {
+            List<HiveLoot.LootEntry> tables = HiveLoot.lootTables(tier);
+            int[] counts = {3, 4, 6, 8};
+            int cocoons = counts[tier - 1] + rnd.nextInt(2);
+            List<int[]> spots = free(0.15, 0.8);
+            for (int i = 0; i < cocoons; i++) {
+                HiveLoot.LootEntry entry = HiveLoot.pickWeighted(tables, HiveLoot.LootEntry::weight, rnd);
+                long lootSeed = rnd.nextLong();
+                boolean hanging = rnd.nextInt(3) == 0;
+                int[] c = pick(spots);
+                if (c == null || entry == null) continue;
+                cocoon(c[0], c[1], hanging, be -> be.setLootTable(entry.table(), lootSeed));
+            }
+            for (int[] col : free(0.3, 1.0)) {
+                double h = hash(col[0], floorY, col[1], 80);
+                if (h < 0.04) set(col[0], floorY, col[1], Blocks.BONE_BLOCK.defaultBlockState());
+                else if (h < 0.055) set(col[0], floorY, col[1], Blocks.SKELETON_SKULL.defaultBlockState());
+            }
+            ceilingWebs(0.07);
+            ceilingLights(lumen, 0.03, 81);
+        }
+    }
+
+    // ------------------------------------------------------------------ tunnels
+
+    /**
+     * Builds a tunnel. Rooms are passed so the tunnel can cut its corridor through each room's shell.
+     *
+     * @param roomB null for an entrance tunnel
+     */
+    public void buildTunnel(PlannedTunnel t, PlannedRoom roomA, @Nullable PlannedRoom roomB) {
+        int depthA = HiveGeometry.corridorDepth(roomA, t.doorA, tier);
+        int depthB = roomB == null ? 0 : HiveGeometry.corridorDepth(roomB, t.doorB, tier);
+        TunnelShape shape = HiveGeometry.tunnelShape(t, depthA, depthB);
+        if (t.entrance) buildEntranceSurface(t, shape);
+
+        for (long p : shape.tube) set(p, air);
+        for (long p : HiveGeometry.shell(shape.tube)) {
+            int x = HiveGeometry.x(p), y = HiveGeometry.y(p), z = HiveGeometry.z(p);
+            if (!canSet(x, y, z)) continue;
+            BlockState current = get(x, y, z);
+            // Leave open space alone: room interiors, natural caves and the open sky at an entrance.
+            if (current.isAir() || current.is(Blocks.COBWEB) || current.is(ModBlocks.HIVE_EGG.get())
+                    || current.is(ModBlocks.RESIN_COCOON.get())) continue;
+            if (shape.tube.contains(HiveGeometry.pack(x, y + 1, z))) set(x, y, z, resin);
+            else if (shape.tube.contains(HiveGeometry.pack(x, y - 1, z)) && HiveGeometry.hash01(t.seed, x, y, z) < 0.04) set(x, y, z, lumen);
+            else set(x, y, z, hardened);
+        }
+
+        double webChance = InfestationConfig.TUNNEL_COBWEB_CHANCE.get();
+        for (long p : shape.tube) {
+            if (!shape.mainPart.contains(p)) continue;
+            int x = HiveGeometry.x(p), y = HiveGeometry.y(p), z = HiveGeometry.z(p);
+            boolean floor = !shape.tube.contains(HiveGeometry.pack(x, y - 1, z));
+            boolean ceiling = !shape.tube.contains(HiveGeometry.pack(x, y + 1, z));
+            boolean edge = !shape.tube.contains(HiveGeometry.pack(x + 1, y, z)) || !shape.tube.contains(HiveGeometry.pack(x - 1, y, z))
+                    || !shape.tube.contains(HiveGeometry.pack(x, y, z + 1)) || !shape.tube.contains(HiveGeometry.pack(x, y, z - 1));
+            double h = HiveGeometry.hash01(t.seed ^ 0x2545F4914F6CDD1DL, x, y, z);
+            boolean walkway = floor || shape.tube.contains(HiveGeometry.pack(x, y - 1, z)) && !shape.tube.contains(HiveGeometry.pack(x, y - 2, z));
+            if ((walkway && h < webChance) || (ceiling && edge && h < webChance * 2)) set(x, y, z, web);
+        }
+    }
+
+    /** Hive resin spread over the ground around an entrance, and a resin mound the tunnel opens through. */
+    private void buildEntranceSurface(PlannedTunnel t, TunnelShape shape) {
+        Door exit = t.doorB;
+        int r = t.resinRadius;
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                double dist = Math.sqrt(dx * dx + dz * dz);
+                if (dist > r) continue;
+                int x = exit.x() + dx, z = exit.z() + dz;
+                double chance = 1.0 - Math.pow(dist / r, 1.6) + (HiveGeometry.hash01(t.seed, x, 1, z) - 0.5) * 0.5;
+                if (HiveGeometry.hash01(t.seed, x, 0, z) >= chance) continue;
+                int ground = groundY(x, exit.y(), z);
+                if (ground == Integer.MIN_VALUE) continue;
+                set(x, ground, z, resin);
+                BlockState above = get(x, ground + 1, z);
+                if (!above.isAir() && above.canBeReplaced() && above.getFluidState().isEmpty()) set(x, ground + 1, z, air);
+            }
+        }
+        int m = t.moundRadius;
+        for (int dx = -m; dx <= m; dx++) {
+            for (int dz = -m; dz <= m; dz++) {
+                double dist = Math.sqrt(dx * dx + dz * dz);
+                if (dist > m) continue;
+                int x = exit.x() + dx, z = exit.z() + dz;
+                int ground = groundY(x, exit.y(), z);
+                if (ground == Integer.MIN_VALUE) continue;
+                int height = (int) Math.round((m - dist) * 0.9 + HiveGeometry.hash01(t.seed, x, 2, z));
+                for (int y = ground + 1; y <= ground + height; y++) {
+                    set(x, y, z, HiveGeometry.hash01(t.seed, x, y, z) < 0.3 ? resin : hardened);
+                }
+            }
+        }
+    }
+
+    /** Top solid ground of a column near {@code hint}, skipping plants, leaves and logs; MIN_VALUE if water or out of reach. */
+    private int groundY(int x, int hint, int z) {
+        if (!canSet(x, hint, z)) return Integer.MIN_VALUE;
+        for (int y = hint + 8; y >= hint - 8; y--) {
+            if (!canSet(x, y, z)) continue;
+            BlockState s = get(x, y, z);
+            if (s.isAir() || s.is(BlockTags.LEAVES) || s.is(BlockTags.LOGS)) continue;
+            if (!s.getFluidState().isEmpty()) return Integer.MIN_VALUE;
+            if (s.canBeReplaced()) continue;
+            return y;
+        }
+        return Integer.MIN_VALUE;
+    }
+}
