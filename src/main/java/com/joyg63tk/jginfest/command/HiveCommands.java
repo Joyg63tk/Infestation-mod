@@ -48,7 +48,7 @@ public final class HiveCommands {
         BlockPos at = BlockPos.containing(source.getPosition());
         int ground = level.getHeight(Heightmap.Types.OCEAN_FLOOR, at.getX(), at.getZ()) - 1;
         int minY = level.getMinBuildHeight() + 8;
-        int floorY = Math.max(minY + 4, ground - 28);
+        int floorY = Math.max(minY + 4, ground - 52);
         PlannerSettings settings = HiveStructure.settings(minY,
                 (x, z) -> level.hasChunk(x >> 4, z >> 4) ? level.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z) - 1 : ground,
                 (x, z) -> level.hasChunk(x >> 4, z >> 4) ? level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1 : ground);

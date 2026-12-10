@@ -20,8 +20,13 @@ public final class HivePlanner {
     private static final int GAP = 3;
     private static final int ATTEMPTS = 48;
     private static final double RAMP_SLOPE = 0.7;
-    /** Floors stay within this band around the core's floor. */
-    private static final int MAX_ABOVE_CORE = 12, MAX_BELOW_CORE = 48;
+    /**
+     * Floors stay within this band around the core's floor. No room goes below the queen chamber, so the
+     * queen is always on the lowest floor and the hive builds upward from her.
+     */
+    private static final int MAX_ABOVE_CORE = 44, MAX_BELOW_CORE = 0;
+    /** Entrances open from rooms at least this many rooms away from the queen chamber, where the hive allows. */
+    private static final int MIN_ENTRANCE_HOPS = 3;
 
     private final PlannerSettings settings;
     private final Random rnd;
@@ -145,7 +150,7 @@ public final class HivePlanner {
         Door doorP = doorOn(parent, face, rnd.nextInt(5) - 2);
         int length = 9 + rnd.nextInt(10);
         int lateral = rnd.nextInt(11) - 5;
-        int dy = rnd.nextInt(15) - 9;
+        int dy = rnd.nextInt(15) - 5;
         if (parent.floorY + dy > plan.originY + MAX_ABOVE_CORE) dy = -Math.abs(dy);
         if (parent.floorY + dy < plan.originY - MAX_BELOW_CORE) dy = Math.abs(dy);
         dy = Math.max(-length / 2, Math.min(length / 2, dy));
@@ -184,13 +189,15 @@ public final class HivePlanner {
         Door doorP = doorOn(parent, face, rnd.nextInt(3) - 1);
         int out = 6;
         int wellX = doorP.x() + n[0] * out, wellZ = doorP.z() + n[1] * out;
-        boolean down = parent.floorY > plan.originY - MAX_BELOW_CORE + 10 && rnd.nextInt(5) > 0;
+        boolean down = rnd.nextInt(5) < 2;
         int boxH = innerH + 2 * RoomType.SHELL;
-        int floorY;
+        int floorY = 0;
         if (down) {
             int childTop = parent.box.minY() - GAP - 1 - rnd.nextInt(6);
             floorY = childTop - boxH + 1 + RoomType.SHELL;
-        } else {
+            if (floorY < plan.originY - MAX_BELOW_CORE) down = false;
+        }
+        if (!down) {
             floorY = parent.box.maxY() + GAP + 1 + rnd.nextInt(4) + RoomType.SHELL;
             if (floorY > plan.originY + MAX_ABOVE_CORE) return false;
         }
@@ -340,9 +347,17 @@ public final class HivePlanner {
             candidates.add(r);
         }
         if (candidates.isEmpty()) candidates.add(plan.queen());
-        // Shallowest rooms first: the ramp to the surface is shortest there.
-        candidates.sort((a, b) -> Integer.compare(depthBelowSurface(a), depthBelowSurface(b)));
-        int limit = Math.min(candidates.size(), 6);
+        // Keep the queen away from the way in: entrances open from rooms far from her (counted in rooms
+        // walked through), and among those from the shallowest, where the ramp is shortest.
+        int[] hops = hopsFromQueen();
+        int maxHops = 0;
+        for (PlannedRoom r : candidates) maxHops = Math.max(maxHops, hops[r.id]);
+        int minHops = Math.min(MIN_ENTRANCE_HOPS, maxHops);
+        candidates.removeIf(r -> hops[r.id] < minHops);
+        candidates.sort((a, b) -> hops[a.id] != hops[b.id] && Math.abs(hops[a.id] - hops[b.id]) > 1
+                ? Integer.compare(hops[b.id], hops[a.id])
+                : Integer.compare(depthBelowSurface(a), depthBelowSurface(b)));
+        int limit = Math.min(candidates.size(), 8);
         for (int i = 0; i < limit; i++) {
             PlannedRoom room = candidates.get(i);
             int start = rnd.nextInt(4);
@@ -353,6 +368,27 @@ public final class HivePlanner {
             }
         }
         plan.skippedRooms++;
+    }
+
+    /** How many tunnels away from the queen chamber each room is. */
+    private int[] hopsFromQueen() {
+        int[] hops = new int[plan.rooms.size()];
+        java.util.Arrays.fill(hops, Integer.MAX_VALUE / 2);
+        hops[0] = 0;
+        java.util.ArrayDeque<Integer> queue = new java.util.ArrayDeque<>();
+        queue.add(0);
+        while (!queue.isEmpty()) {
+            int at = queue.poll();
+            for (PlannedTunnel t : plan.tunnels) {
+                if (t.entrance) continue;
+                int other = t.roomA == at ? t.roomB : t.roomB == at ? t.roomA : -1;
+                if (other >= 0 && hops[other] > hops[at] + 1) {
+                    hops[other] = hops[at] + 1;
+                    queue.add(other);
+                }
+            }
+        }
+        return hops;
     }
 
     private int depthBelowSurface(PlannedRoom r) {

@@ -242,6 +242,13 @@ public final class HiveBuilder {
                 else if (q > 0.38 && q < 0.85 && !inLane(x, z) && hash(x, floorY, z, 2) < 0.16) set(x, floorY, z, egg);
             }
             set(room.cx, floorY + 1, room.cz, ModBlocks.HIVE_CORE.get().defaultBlockState());
+            // Seal the core in a carapace two blocks thick, below it too, so it cannot be dug out quickly.
+            BlockState carapace = ModBlocks.CORE_CARAPACE.get().defaultBlockState();
+            for (int dx = -2; dx <= 2; dx++)
+                for (int dy = -2; dy <= 2; dy++)
+                    for (int dz = -2; dz <= 2; dz++)
+                        if ((dx != 0 || dy != 0 || dz != 0) && dx * dx + dy * dy + dz * dz <= 6)
+                            set(room.cx + dx, floorY + 1 + dy, room.cz + dz, carapace);
             if (tier >= 3) {
                 int pillars = 6;
                 for (int i = 0; i < pillars; i++) {

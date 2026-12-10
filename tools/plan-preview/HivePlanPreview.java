@@ -12,7 +12,7 @@ import java.util.Map;
  * Usage (from the repo root):
  *   javac -d build/preview src/main/java/com/joyg63tk/jginfest/hive/plan/*.java tools/plan-preview/HivePlanPreview.java
  *   java -cp build/preview HivePlanPreview [seed] [multiplier] [out.png]
- * The terrain is a fake rolling surface around y=70, and the core sits 30 blocks under it.
+ * The terrain is a fake rolling surface around y=70, and the core sits about 52 blocks under it.
  */
 public class HivePlanPreview {
     static final Map<RoomType, Color> COLORS = Map.of(
@@ -32,7 +32,7 @@ public class HivePlanPreview {
         String out = args.length > 2 ? args[2] : "hive-preview.png";
         PlannerSettings.HeightSampler terrain = (x, z) -> 70 + (int) (6 * Math.sin(x / 37.0) + 5 * Math.cos(z / 29.0));
         PlannerSettings settings = PlannerSettings.defaults(mult, -58, terrain);
-        int coreY = 40;
+        int coreY = 18;
         HivePlan plan = HivePlanner.plan(settings, seed, 0, coreY, 0);
 
         int span = 0, minY = coreY, maxY = 80;
