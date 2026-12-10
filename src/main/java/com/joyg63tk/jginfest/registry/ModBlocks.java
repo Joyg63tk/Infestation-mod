@@ -1,7 +1,6 @@
 package com.joyg63tk.jginfest.registry;
 
 import com.joyg63tk.jginfest.block.HiveCoreBlock;
-import com.joyg63tk.jginfest.block.GlowcapBlock;
 import com.joyg63tk.jginfest.block.HiveEggBlock;
 import com.joyg63tk.jginfest.block.ResinCocoonBlock;
 import net.minecraft.world.level.block.Block;
@@ -30,10 +29,6 @@ public final class ModBlocks {
     public static final DeferredBlock<Block> LUMEN_POD = ModRegistries.BLOCKS.register("lumen_pod",
             () -> new Block(hive(MapColor.COLOR_CYAN).strength(0.6f).sound(SoundType.SHROOMLIGHT)
                     .lightLevel(state -> 13)));
-    /** Blue bioluminescent mushroom that grows on hive floors, walls and ceilings: the hive's light source. */
-    public static final DeferredBlock<GlowcapBlock> GLOWCAP = ModRegistries.BLOCKS.register("glowcap",
-            () -> new GlowcapBlock(hive(MapColor.COLOR_LIGHT_BLUE).instabreak().noCollission().sound(SoundType.FUNGUS)
-                    .lightLevel(state -> 13).noOcclusion().pushReaction(PushReaction.DESTROY)));
     public static final DeferredBlock<HiveEggBlock> HIVE_EGG = ModRegistries.BLOCKS.register("hive_egg",
             () -> new HiveEggBlock(hive(MapColor.COLOR_LIGHT_GREEN).strength(0.3f).sound(SoundType.FROGSPAWN)
                     .lightLevel(state -> 4).noOcclusion().pushReaction(PushReaction.DESTROY)));
@@ -52,7 +47,7 @@ public final class ModBlocks {
                     .requiresCorrectToolForDrops().pushReaction(PushReaction.BLOCK)));
 
     static {
-        for (DeferredBlock<? extends Block> block : List.of(HIVE_RESIN, HARDENED_RESIN, CHITIN_PLATING, LUMEN_POD, GLOWCAP,
+        for (DeferredBlock<? extends Block> block : List.of(HIVE_RESIN, HARDENED_RESIN, CHITIN_PLATING, LUMEN_POD,
                 HIVE_EGG, RESIN_COCOON, HIVE_CORE, CORE_CARAPACE)) {
             ModRegistries.ITEMS.registerSimpleBlockItem(block);
         }

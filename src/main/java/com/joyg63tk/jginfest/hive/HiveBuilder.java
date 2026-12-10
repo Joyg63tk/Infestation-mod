@@ -1,7 +1,6 @@
 package com.joyg63tk.jginfest.hive;
 
 import com.joyg63tk.jginfest.InfestationConfig;
-import com.joyg63tk.jginfest.block.GlowcapBlock;
 import com.joyg63tk.jginfest.block.ResinCocoonBlock;
 import com.joyg63tk.jginfest.block.entity.ResinCocoonBlockEntity;
 import com.joyg63tk.jginfest.hive.plan.Door;
@@ -56,7 +55,8 @@ public final class HiveBuilder {
     private final BlockState resin = ModBlocks.HIVE_RESIN.get().defaultBlockState();
     private final BlockState hardened = ModBlocks.HARDENED_RESIN.get().defaultBlockState();
     private final BlockState chitin = ModBlocks.CHITIN_PLATING.get().defaultBlockState();
-    private final BlockState glowcap = ModBlocks.GLOWCAP.get().defaultBlockState();
+    /** The hive's light source. Kept scarce so hives stay dim. */
+    private final BlockState light = Blocks.SHROOMLIGHT.defaultBlockState();
     private final BlockState egg = ModBlocks.HIVE_EGG.get().defaultBlockState();
     private final BlockState web = Blocks.COBWEB.defaultBlockState();
 
@@ -88,13 +88,58 @@ public final class HiveBuilder {
         set(HiveGeometry.x(packed), HiveGeometry.y(packed), HiveGeometry.z(packed), state);
     }
 
-    private BlockState glowcap(Direction facing) {
-        return glowcap.setValue(GlowcapBlock.FACING, facing);
+    // ------------------------------------------------------------------ crimson and warped overgrowth
+
+    private static final long OVERGROWTH_SALT = 0x6A09E667F3BCC909L;
+
+    /**
+     * Crimson or warped growth creeps through the whole hive in sparse patches. Patches come from a coarse grid
+     * over world positions, so one patch can carry on from a room into the tunnel next to it.
+     *
+     * @return 0 outside a patch, 1 inside a crimson patch, 2 inside a warped patch
+     */
+    private static int overgrowth(int x, int y, int z) {
+        double patch = HiveGeometry.hash01(OVERGROWTH_SALT, x >> 2, y >> 2, z >> 2);
+        if (patch >= 0.14) return 0;
+        return HiveGeometry.hash01(OVERGROWTH_SALT + 1, x >> 3, y >> 3, z >> 3) < 0.5 ? 1 : 2;
     }
 
-    /** Grows a glowcap out of the side {@code facing} of the solid block at x, y, z, into the open space there. */
-    private void glowcapOn(int x, int y, int z, Direction facing) {
-        set(x + facing.getStepX(), y + facing.getStepY(), z + facing.getStepZ(), glowcap(facing));
+    private static BlockState nylium(int kind) {
+        return b(kind == 1 ? Blocks.CRIMSON_NYLIUM : Blocks.WARPED_NYLIUM);
+    }
+
+    private static BlockState overgrownWall(int kind, double pick) {
+        if (kind == 1) return pick < 0.6 ? b(Blocks.NETHER_WART_BLOCK) : b(Blocks.CRIMSON_HYPHAE);
+        return pick < 0.6 ? b(Blocks.WARPED_WART_BLOCK) : b(Blocks.WARPED_HYPHAE);
+    }
+
+    /** Plants on an open floor block whose ground is nylium: fungus, roots and sprouts, sometimes twisting vines. */
+    private void overgrowFloor(int x, int y, int z, double h, int maxVine) {
+        BlockState ground = get(x, y - 1, z);
+        if (!get(x, y, z).isAir()) return;
+        if (ground.is(Blocks.CRIMSON_NYLIUM)) {
+            if (h < 0.05) set(x, y, z, b(Blocks.CRIMSON_FUNGUS));
+            else if (h < 0.22) set(x, y, z, b(Blocks.CRIMSON_ROOTS));
+        } else if (ground.is(Blocks.WARPED_NYLIUM)) {
+            if (h < 0.05) set(x, y, z, b(Blocks.WARPED_FUNGUS));
+            else if (h < 0.15) set(x, y, z, b(Blocks.WARPED_ROOTS));
+            else if (h < 0.25) set(x, y, z, b(Blocks.NETHER_SPROUTS));
+            else if (h < 0.28 && maxVine > 0) {
+                int len = 1 + (int) ((h - 0.25) / 0.03 * maxVine);
+                for (int i = 0; i < len && get(x, y + i, z).isAir(); i++)
+                    set(x, y + i, z, b(i == len - 1 || !get(x, y + i + 1, z).isAir() ? Blocks.TWISTING_VINES : Blocks.TWISTING_VINES_PLANT));
+            }
+        }
+    }
+
+    /** Weeping vines hanging from a ceiling block in a crimson patch. */
+    private void overgrowCeiling(int x, int y, int z, int maxLen, double h) {
+        if (!get(x, y, z).isAir() || !sturdy(x, y + 1, z, Direction.DOWN)) return;
+        int len = 1 + (int) (h * maxLen);
+        for (int i = 0; i < len; i++) {
+            if (!get(x, y - i - 1, z).isAir() && i < len - 1) len = i + 1;
+            set(x, y - i, z, b(i == len - 1 ? Blocks.WEEPING_VINES : Blocks.WEEPING_VINES_PLANT));
+        }
     }
 
     private BlockState get(int x, int y, int z) {
@@ -116,31 +161,23 @@ public final class HiveBuilder {
         BlockState outerState = tier >= 3 ? chitin : hardened;
         for (long p : outer) set(p, outerState);
         RoomTheme theme = RoomTheme.of(room.type, tier);
-        List<long[]> lights = new ArrayList<>();
         for (long p : inner) {
             int x = HiveGeometry.x(p), y = HiveGeometry.y(p), z = HiveGeometry.z(p);
             double h = HiveGeometry.hash01(seed, x, y, z);
             double pick = HiveGeometry.hash01(seed ^ 0x9E3779B97F4A7C15L, x, y, z);
             BlockState state;
-            if (shape.isInterior(x, y + 1, z)) state = h < 0.12 ? resin : themeFloor(theme, pick);   // floor
-            else if (shape.isInterior(x, y - 1, z)) {                                                // ceiling
-                state = h < 0.1 ? hardened : themeCeiling(theme, pick);
-                if (h < 0.02) lights.add(new long[]{p, Direction.DOWN.ordinal()});
+            int growth = overgrowth(x, y, z);
+            if (shape.isInterior(x, y + 1, z)) {                                                     // floor
+                state = growth > 0 && pick < 0.75 ? nylium(growth) : (h < 0.12 ? resin : themeFloor(theme, pick));
+            } else if (shape.isInterior(x, y - 1, z)) {                                              // ceiling
+                state = h < 0.012 ? light : (growth > 0 && pick < 0.5 ? overgrownWall(growth, pick / 0.5)
+                        : (h < 0.1 ? hardened : themeCeiling(theme, pick)));
             } else {                                                                                  // wall
-                state = h < 0.2 ? resin : (h < 0.32 ? hardened : themeWall(theme, pick));
-                if (h >= 0.2 && h < 0.22) {
-                    for (Direction dir : Direction.Plane.HORIZONTAL) {
-                        if (shape.isInterior(x + dir.getStepX(), y, z + dir.getStepZ())) {
-                            lights.add(new long[]{p, dir.ordinal()});
-                            break;
-                        }
-                    }
-                }
+                state = h < 0.006 ? light : (growth > 0 && pick < 0.4 ? overgrownWall(growth, pick / 0.4)
+                        : (h < 0.2 ? resin : (h < 0.32 ? hardened : themeWall(theme, pick))));
             }
             set(p, state);
         }
-        for (long[] light : lights)
-            glowcapOn(HiveGeometry.x(light[0]), HiveGeometry.y(light[0]), HiveGeometry.z(light[0]), Direction.values()[(int) light[1]]);
 
         Decor d = new Decor(room, shape, theme);
         switch (room.type) {
@@ -206,8 +243,8 @@ public final class HiveBuilder {
 
     private BlockState themeCeiling(RoomTheme theme, double pick) {
         return switch (theme) {
-            case CRIMSON_FOREST -> weighted(pick, 0.55, Blocks.NETHER_WART_BLOCK, 0.4, Blocks.NETHERRACK, 0.05, Blocks.SHROOMLIGHT);
-            case WARPED_FOREST -> weighted(pick, 0.55, Blocks.WARPED_WART_BLOCK, 0.4, Blocks.NETHERRACK, 0.05, Blocks.SHROOMLIGHT);
+            case CRIMSON_FOREST -> weighted(pick, 0.58, Blocks.NETHER_WART_BLOCK, 0.4, Blocks.NETHERRACK, 0.02, Blocks.SHROOMLIGHT);
+            case WARPED_FOREST -> weighted(pick, 0.58, Blocks.WARPED_WART_BLOCK, 0.4, Blocks.NETHERRACK, 0.02, Blocks.SHROOMLIGHT);
             case SOUL_SAND_VALLEY -> weighted(pick, 0.6, Blocks.SOUL_SOIL, 0.4, Blocks.BASALT);
             case BASALT_DELTAS -> weighted(pick, 0.55, Blocks.BASALT, 0.45, Blocks.BLACKSTONE);
             case NETHER_WASTES -> weighted(pick, 0.92, Blocks.NETHERRACK, 0.08, Blocks.GLOWSTONE);
@@ -283,7 +320,6 @@ public final class HiveBuilder {
             for (int[] col : shape.columns) {
                 int top = floorY + col[2];
                 if (hash(col[0], top, col[1], salt) >= chance) continue;
-                if (light.is(ModBlocks.GLOWCAP.get()) && !sturdy(col[0], top + 1, col[1], Direction.DOWN)) continue;
                 set(col[0], top, col[1], light);
             }
         }
@@ -363,11 +399,10 @@ public final class HiveBuilder {
                     int z = room.cz + (int) Math.round(Math.sin(a) * shape.rz * 0.62);
                     if (inLane(x, z)) continue;
                     pillar(x, z, accent);
-                    for (Direction dir : Direction.Plane.HORIZONTAL)
-                        if (shape.isInterior(x + dir.getStepX(), floorY + 2, z + dir.getStepZ())) glowcapOn(x, floorY + 2, z, dir);
+                    if (i % 2 == 0) set(x, floorY + 2, z, light);
                 }
             }
-            ceilingLights(glowcap(Direction.DOWN), 0.03, 3);
+            ceilingLights(light, 0.015, 3);
         }
 
         void brood() {
@@ -403,7 +438,7 @@ public final class HiveBuilder {
                 if (c == null || c[2] < 6) continue;
                 hugeFungus(c, rnd.nextBoolean());
             }
-            ceilingLights(Blocks.SHROOMLIGHT.defaultBlockState(), 0.03, 22);
+            ceilingLights(Blocks.SHROOMLIGHT.defaultBlockState(), 0.015, 22);
         }
 
         void larder() {
@@ -445,12 +480,12 @@ public final class HiveBuilder {
                 if (h < 0.15 && sturdy(col[0], floorY - 1, col[1], Direction.UP)) set(col[0], floorY, col[1], web);
                 else if (h < 0.2) set(col[0], floorY, col[1], Blocks.BONE_BLOCK.defaultBlockState());
             }
-            ceilingLights(glowcap(Direction.DOWN), 0.04, 41);
+            ceilingLights(light, 0.02, 41);
         }
 
         void junction() {
             ceilingWebs(0.12);
-            ceilingLights(glowcap(Direction.DOWN), 0.05, 50);
+            ceilingLights(light, 0.025, 50);
             for (int[] col : free(0.6, 1.0))
                 if (hash(col[0], floorY, col[1], 51) < 0.1 && sturdy(col[0], floorY - 1, col[1], Direction.UP)) set(col[0], floorY, col[1], web);
         }
@@ -469,7 +504,7 @@ public final class HiveBuilder {
                 double q = q(col);
                 if (q > 0.5 && q < 0.58 && !inLane(col[0], col[1])) set(col[0], floorY, col[1], b(Blocks.WARPED_HYPHAE));
             }
-            ceilingLights(glowcap(Direction.DOWN), 0.05, 61);
+            ceilingLights(light, 0.025, 61);
         }
 
         void mineralStockpile() {
@@ -500,7 +535,7 @@ public final class HiveBuilder {
                 if (c == null) continue;
                 cocoon(c[0], c[1], false, be -> contents.forEach(st -> be.addItem(st.copy())));
             }
-            ceilingLights(glowcap(Direction.DOWN), 0.03, 70);
+            ceilingLights(light, 0.015, 70);
         }
 
         void scavengerStash() {
@@ -522,7 +557,7 @@ public final class HiveBuilder {
                 else if (h < 0.055) set(col[0], floorY, col[1], Blocks.SKELETON_SKULL.defaultBlockState());
             }
             ceilingWebs(0.07);
-            ceilingLights(glowcap(Direction.DOWN), 0.03, 81);
+            ceilingLights(light, 0.015, 81);
         }
 
         // -------------------------------------------------------------- Nether theme dressing
@@ -535,10 +570,12 @@ public final class HiveBuilder {
 
         /** Vegetation, vines and features of the room's Nether biome, added after the room type's own decoration. */
         void themeDecor() {
+            // Crimson and warped patches spread through every room, whatever its theme.
             for (int[] col : shape.columns) {
-                if (hash(col[0], floorY, col[1], 99) < 0.012 && get(col[0], floorY, col[1]).isAir()
-                        && sturdy(col[0], floorY - 1, col[1], Direction.UP))
-                    set(col[0], floorY, col[1], glowcap(Direction.UP));
+                int x = col[0], z = col[1], top = floorY + col[2] - 1;
+                overgrowFloor(x, floorY, z, hash(x, floorY, z, 98), Math.min(4, col[2] - 2));
+                if (col[2] >= 4 && overgrowth(x, top + 1, z) == 1 && hash(x, top, z, 97) < 0.12)
+                    overgrowCeiling(x, top, z, Math.min(4, col[2] - 3), hash(x, top, z, 96));
             }
             switch (theme) {
                 case CRIMSON_FOREST -> {
@@ -679,7 +716,7 @@ public final class HiveBuilder {
                         if (Math.abs(dx) == r && Math.abs(dz) == r && r > 1) continue;
                         int x = c[0] + dx, y = capY + dy, z = c[1] + dz;
                         if (!shape.isInterior(x, y, z)) continue;
-                        set(x, y, z, hash(x, y, z, 160) < 0.12 ? b(Blocks.SHROOMLIGHT) : wart);
+                        set(x, y, z, hash(x, y, z, 160) < 0.07 ? b(Blocks.SHROOMLIGHT) : wart);
                         if (crimson && dy == 0 && (dx != 0 || dz != 0) && hash(x, y, z, 161) < 0.35)
                             set(x, y - 1, z, b(Blocks.WEEPING_VINES));
                     }
@@ -756,33 +793,35 @@ public final class HiveBuilder {
         if (t.entrance) buildEntranceSurface(t, shape);
 
         for (long p : shape.tube) set(p, air);
-        List<long[]> tunnelLights = new ArrayList<>();
         for (long p : HiveGeometry.shell(shape.tube)) {
             int x = HiveGeometry.x(p), y = HiveGeometry.y(p), z = HiveGeometry.z(p);
             if (!canSet(x, y, z)) continue;
             BlockState current = get(x, y, z);
             // Leave open space alone: room interiors, natural caves and the open sky at an entrance.
             if (current.isAir() || current.is(Blocks.COBWEB) || current.is(ModBlocks.HIVE_EGG.get())
-                    || current.is(ModBlocks.RESIN_COCOON.get()) || current.is(ModBlocks.GLOWCAP.get())) continue;
-            if (shape.tube.contains(HiveGeometry.pack(x, y + 1, z))) set(x, y, z, resin);
+                    || current.is(ModBlocks.RESIN_COCOON.get())) continue;
+            int growth = overgrowth(x, y, z);
+            double pick = HiveGeometry.hash01(t.seed ^ 0x9E3779B97F4A7C15L, x, y, z);
+            if (shape.tube.contains(HiveGeometry.pack(x, y + 1, z))) set(x, y, z, growth > 0 && pick < 0.75 ? nylium(growth) : resin);
             else {
                 double h = HiveGeometry.hash01(t.seed, x, y, z);
                 boolean ceiling = shape.tube.contains(HiveGeometry.pack(x, y - 1, z));
-                if (ceiling && h < 0.04) tunnelLights.add(new long[]{p, Direction.DOWN.ordinal()});
-                else if (h < 0.015) {
-                    for (Direction dir : Direction.Plane.HORIZONTAL) {
-                        if (shape.tube.contains(HiveGeometry.pack(x + dir.getStepX(), y, z + dir.getStepZ()))) {
-                            tunnelLights.add(new long[]{p, dir.ordinal()});
-                            break;
-                        }
-                    }
-                }
-                if (tier >= 4 && h < 0.3) set(x, y, z, h < 0.17 ? b(Blocks.NETHER_BRICKS) : b(Blocks.POLISHED_BLACKSTONE_BRICKS));
+                if ((ceiling && h < 0.02) || h < 0.005) set(x, y, z, light);
+                else if (growth > 0 && pick < 0.4) set(x, y, z, overgrownWall(growth, pick / 0.4));
+                else if (tier >= 4 && h < 0.3) set(x, y, z, h < 0.17 ? b(Blocks.NETHER_BRICKS) : b(Blocks.POLISHED_BLACKSTONE_BRICKS));
                 else set(x, y, z, hardened);
             }
         }
-        for (long[] light : tunnelLights)
-            glowcapOn(HiveGeometry.x(light[0]), HiveGeometry.y(light[0]), HiveGeometry.z(light[0]), Direction.values()[(int) light[1]]);
+        // Plants and vines in the crimson and warped patches (after the shell, so their ground exists).
+        for (long p : shape.tube) {
+            if (!shape.mainPart.contains(p)) continue;
+            int x = HiveGeometry.x(p), y = HiveGeometry.y(p), z = HiveGeometry.z(p);
+            if (!canSet(x, y, z) || !canSet(x, y - 1, z) || !canSet(x, y + 1, z)) continue;
+            double h = HiveGeometry.hash01(t.seed ^ 0x3C6EF372FE94F82BL, x, y, z);
+            if (!shape.tube.contains(HiveGeometry.pack(x, y - 1, z))) overgrowFloor(x, y, z, h, 2);
+            else if (!shape.tube.contains(HiveGeometry.pack(x, y + 1, z)) && overgrowth(x, y + 1, z) == 1 && h < 0.12)
+                overgrowCeiling(x, y, z, 2, HiveGeometry.hash01(t.seed, x, y, z));
+        }
 
         // Cobwebs sit on solid floor or hang from a solid ceiling, never in open air (such as where an
         // entrance comes out of the ground).
