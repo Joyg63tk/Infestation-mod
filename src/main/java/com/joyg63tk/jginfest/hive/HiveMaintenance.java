@@ -42,13 +42,19 @@ public final class HiveMaintenance {
     }
 
     /**
-     * Patches up to {@code budget} missing wall, floor and ceiling blocks of one room or tunnel.
+     * The wall, floor and ceiling blocks of one built room or tunnel that must be there, worked out once and
+     * kept by the hive core until the hive changes.
      *
+     * @param positions packed positions
+     * @param floor     for each position, whether it is a floor (patched with hive resin) or a wall
+     */
+    public record Targets(long[] positions, boolean[] floor) {}
+
+    /**
      * @param element a room id, or -(tunnel id + 1)
      * @param built   the built elements, in the same coding
-     * @return how many blocks were placed
      */
-    public static int repair(ServerLevel level, HivePlan plan, int tier, int element, Set<Integer> built, int budget) {
+    public static Targets targets(HivePlan plan, int tier, int element, Set<Integer> built) {
         List<long[]> targets = new ArrayList<>(); // {pos, isFloor}
         Set<Long> keepOpen = new HashSet<>();
         if (element >= 0) {
@@ -81,21 +87,36 @@ public final class HiveMaintenance {
                 targets.add(new long[]{p, shape.tube.contains(HiveGeometry.pack(x, y + 1, z)) ? 1 : 0});
             }
         }
+        List<long[]> kept = new ArrayList<>();
+        for (long[] target : targets) if (!keepOpen.contains(target[0])) kept.add(target);
+        long[] positions = new long[kept.size()];
+        boolean[] floor = new boolean[kept.size()];
+        for (int i = 0; i < kept.size(); i++) {
+            positions[i] = kept.get(i)[0];
+            floor[i] = kept.get(i)[1] == 1;
+        }
+        return new Targets(positions, floor);
+    }
 
+    /**
+     * Patches up to {@code budget} missing blocks among the targets.
+     *
+     * @return how many blocks were placed
+     */
+    public static int repair(ServerLevel level, Targets targets, int budget) {
         BlockState floor = ModBlocks.HIVE_RESIN.get().defaultBlockState();
         BlockState wall = ModBlocks.HARDENED_RESIN.get().defaultBlockState();
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         int placed = 0;
-        for (long[] target : targets) {
-            if (placed >= budget) break;
-            long p = target[0];
-            if (keepOpen.contains(p)) continue;
+        long[] positions = targets.positions();
+        for (int i = 0; i < positions.length && placed < budget; i++) {
+            long p = positions[i];
             cursor.set(HiveGeometry.x(p), HiveGeometry.y(p), HiveGeometry.z(p));
             if (!level.isLoaded(cursor)) continue;
             BlockState current = level.getBlockState(cursor);
             if (!needsPatch(current)) continue;
             if (!level.getEntitiesOfClass(LivingEntity.class, new AABB(cursor)).isEmpty()) continue;
-            level.setBlock(cursor, target[1] == 1 ? floor : wall, Block.UPDATE_ALL);
+            level.setBlock(cursor, targets.floor()[i] ? floor : wall, Block.UPDATE_ALL);
             placed++;
         }
         return placed;

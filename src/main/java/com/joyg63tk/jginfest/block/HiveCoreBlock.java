@@ -1,9 +1,11 @@
 package com.joyg63tk.jginfest.block;
 
 import com.joyg63tk.jginfest.block.entity.HiveCoreBlockEntity;
+import com.joyg63tk.jginfest.hive.HiveRegistry;
 import com.joyg63tk.jginfest.registry.ModBlockEntities;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.RenderShape;
@@ -29,6 +31,15 @@ public class HiveCoreBlock extends BaseEntityBlock {
     @Override
     protected RenderShape getRenderShape(BlockState state) {
         return RenderShape.MODEL;
+    }
+
+    /** A destroyed core ends its hive: it leaves the registry, so it no longer grows, spreads or raids. */
+    @Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+        if (!state.is(newState.getBlock()) && level instanceof ServerLevel serverLevel) {
+            HiveRegistry.get(serverLevel).remove(pos);
+        }
+        super.onRemove(state, level, pos, newState, movedByPiston);
     }
 
     @Nullable

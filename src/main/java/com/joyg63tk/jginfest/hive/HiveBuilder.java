@@ -19,7 +19,10 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.NetherWartBlock;
@@ -72,6 +75,27 @@ public final class HiveBuilder {
         this.tier = Math.max(1, Math.min(4, tier));
     }
 
+    /** Players and mobs standing in the build area: no solid block is placed inside them. Empty at world generation. */
+    private List<AABB> occupied = List.of();
+
+    /**
+     * A builder for a hive that grows while players are around: it never places a solid block inside a player
+     * or mob. The gap it leaves is patched by the hive's repair once they move.
+     */
+    public static HiveBuilder runtime(ServerLevel level, BoundingBox clip, int tier) {
+        HiveBuilder builder = new HiveBuilder(level, clip, tier);
+        AABB area = new AABB(clip.minX(), clip.minY(), clip.minZ(), clip.maxX() + 1, clip.maxY() + 1, clip.maxZ() + 1);
+        List<AABB> boxes = new ArrayList<>();
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, area)) boxes.add(e.getBoundingBox());
+        builder.occupied = boxes;
+        return builder;
+    }
+
+    private boolean occupied(int x, int y, int z) {
+        for (AABB box : occupied) if (box.intersects(x, y, z, x + 1, y + 1, z + 1)) return true;
+        return false;
+    }
+
     // ------------------------------------------------------------------ block access
 
     private boolean canSet(int x, int y, int z) {
@@ -83,6 +107,7 @@ public final class HiveBuilder {
         cursor.set(x, y, z);
         BlockState current = level.getBlockState(cursor);
         if (current.is(ModBlocks.HIVE_CORE.get()) || current.is(Blocks.BEDROCK)) return;
+        if (!occupied.isEmpty() && !state.getCollisionShape(level, cursor).isEmpty() && occupied(x, y, z)) return;
         level.setBlock(cursor, state, Block.UPDATE_CLIENTS);
     }
 
@@ -152,6 +177,16 @@ public final class HiveBuilder {
 
     /** Builds a room: carves its dome, seals it with a resin shell, then decorates it by type. */
     public void buildRoom(PlannedRoom room) {
+        buildRoom(room, 0);
+    }
+
+    /**
+     * Builds a room. With {@code oldTier} above 0 the room already stands at that tier's size and is only
+     * enlarged: the space it gains is carved and walled, while everything inside the old room (decoration, the
+     * core, anything players placed or broke) is left as it is.
+     */
+    public void buildRoom(PlannedRoom room, int oldTier) {
+        RoomShape old = oldTier > 0 ? HiveGeometry.roomShape(room, oldTier) : null;
         RoomShape shape = HiveGeometry.roomShape(room, tier);
         LinkedHashSet<Long> inner = HiveGeometry.shell(shape.interior);
         LinkedHashSet<Long> both = new LinkedHashSet<>(shape.interior);
@@ -159,7 +194,7 @@ public final class HiveBuilder {
         LinkedHashSet<Long> outer = HiveGeometry.shell(both);
         long seed = room.seed;
 
-        for (long p : shape.interior) set(p, air);
+        for (long p : shape.interior) if (old == null || !old.interior.contains(p)) set(p, air);
         BlockState outerState = tier >= 3 ? chitin : hardened;
         for (long p : outer) set(p, outerState);
         LinkedHashSet<Long> sealed = new LinkedHashSet<>(both);
@@ -184,6 +219,7 @@ public final class HiveBuilder {
             set(p, state);
         }
 
+        if (old != null) return;
         Decor d = new Decor(room, shape, theme);
         switch (room.type) {
             case QUEEN_CHAMBER -> d.queen();
@@ -197,6 +233,22 @@ public final class HiveBuilder {
             case SCAVENGER_STASH -> d.scavengerStash();
         }
         d.themeDecor();
+    }
+
+    /** Adds the extra wall layers of this builder's tier around a room that is already built. */
+    public void thickenRoom(PlannedRoom room) {
+        RoomShape shape = HiveGeometry.roomShape(room, tier);
+        LinkedHashSet<Long> sealed = new LinkedHashSet<>(shape.interior);
+        sealed.addAll(HiveGeometry.shell(shape.interior));
+        sealed.addAll(HiveGeometry.shell(sealed));
+        thicken(sealed, tier >= 3 ? chitin : hardened);
+    }
+
+    /** Adds the extra wall layers of this builder's tier around a tunnel that is already built. */
+    public void thickenTunnel(TunnelShape shape) {
+        LinkedHashSet<Long> sealed = new LinkedHashSet<>(shape.tube);
+        sealed.addAll(HiveGeometry.shell(shape.tube));
+        thicken(sealed, tier >= 3 ? chitin : hardened);
     }
 
     /** Extra wall layers outside a room or tunnel: one at tier 3, two at tier 4. Interiors keep their size. */

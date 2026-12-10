@@ -2,9 +2,11 @@ package com.joyg63tk.jginfest.block.entity;
 
 import com.joyg63tk.jginfest.Infestation;
 import com.joyg63tk.jginfest.InfestationConfig;
+import com.joyg63tk.jginfest.hive.HiveAwake;
 import com.joyg63tk.jginfest.hive.HiveBuilder;
 import com.joyg63tk.jginfest.hive.HiveMaintenance;
 import com.joyg63tk.jginfest.hive.HivePlanNbt;
+import com.joyg63tk.jginfest.hive.HiveRegistry;
 import com.joyg63tk.jginfest.hive.plan.Box;
 import com.joyg63tk.jginfest.hive.plan.HivePlan;
 import com.joyg63tk.jginfest.hive.plan.PlannedRoom;
@@ -21,24 +23,30 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.Iterator;
-import java.util.List;
 
 /**
  * The hive's memory. It keeps the full tier 4 plan, the current tier and a queue of rooms and tunnels that
  * still have to be built: parts world generation could not reach, and parts added when the hive grows.
  * Queued parts are built a few seconds apart, and only once all of their chunks are loaded.
  * <p>
- * Growth is a stub for now: {@link #grow} is only called from the /jginfest command. Discovery (a player
- * kills a hive member) and food from Foragers and mushroom farms will drive it once mobs exist.
+ * While its chunks are loaded the core does the hive's live work: building, repair and doors. It only does
+ * so while the hive is awake (see {@link HiveAwake}). Growth itself is driven by the {@link HiveRegistry}
+ * simulation, which runs whether the hive is loaded or not.
  */
 public class HiveCoreBlockEntity extends BlockEntity {
     private static final int BUILD_INTERVAL = 40;
     private static final int REPAIR_INTERVAL = 20;
+    /** Background repair checks one part every this many repair intervals; damaged parts are checked every interval. */
+    private static final int SCAN_EVERY = 5;
     /** Blocks patched per second at tiers 1 to 4, before the repairRate config. */
     private static final int[] REPAIR_PER_SECOND = {2, 3, 4, 6};
     /** Loaded hive cores per dimension, so an attack on a hive block can find its hive. */
@@ -51,14 +59,21 @@ public class HiveCoreBlockEntity extends BlockEntity {
     private int tier = 1;
     /** Queued parts, in build order. A room is its id; a tunnel is -(id + 1). */
     private final List<Integer> queue = new ArrayList<>();
-    /** Set once a player has discovered the hive. Not used until mobs exist. */
-    private boolean discovered;
-    /** Food stockpile that will pay for growth. Not used until mobs exist. */
-    private int food;
-    /** Next room or tunnel the repair pass looks at, as an index into the built parts. */
+    /** Built parts still to be wrapped in the extra wall layers of a higher tier. */
+    private final List<Integer> thickenQueue = new ArrayList<>();
+    /** The tier the queen chamber was last built at, so growth enlarges it instead of rebuilding it. 0 = not built. */
+    private int queenTier;
+    /** Next room or tunnel the background repair looks at, as an index into the built parts. */
     private int repairCursor;
-    /** True while some door could not close yet (a player stood in it, or its chunk was unloaded). */
+    private int repairTicks;
+    /** True while some door opening could not be reached yet (its chunk was unloaded). */
     private boolean closingDoors;
+
+    /** Parts damaged since they were last repaired. Not saved: the background scan finds anything missed. */
+    private final Set<Integer> damaged = new LinkedHashSet<>();
+    /** Repair targets per part, worked out once per tier and built set. */
+    private final Map<Integer, HiveMaintenance.Targets> targetCache = new HashMap<>();
+    private boolean synced;
 
     public HiveCoreBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.HIVE_CORE.get(), pos, state);
@@ -71,6 +86,13 @@ public class HiveCoreBlockEntity extends BlockEntity {
         this.tier = tier;
         this.queue.clear();
         this.queue.addAll(pending);
+        this.queenTier = pending.contains(0) ? 0 : tier;
+        targetCache.clear();
+        if (level instanceof ServerLevel serverLevel) {
+            HiveRegistry.Record record = HiveRegistry.get(serverLevel).ensure(worldPosition, tier);
+            record.tier = tier;
+            record.visitTier = tier;
+        }
         setChanged();
     }
 
@@ -104,89 +126,30 @@ public class HiveCoreBlockEntity extends BlockEntity {
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, HiveCoreBlockEntity core) {
         if (!(level instanceof ServerLevel serverLevel)) return;
+        if (!core.synced) core.syncWithRegistry(serverLevel);
+        if (!HiveAwake.isAwake(serverLevel, pos)) return;
         long time = level.getGameTime();
-        if (!core.queue.isEmpty() && time % BUILD_INTERVAL == Math.floorMod(pos.asLong(), BUILD_INTERVAL)) core.buildQueued(serverLevel, 1);
+        if (time % BUILD_INTERVAL == Math.floorMod(pos.asLong(), BUILD_INTERVAL)) {
+            if (!core.queue.isEmpty()) core.buildQueued(serverLevel, 1);
+            else if (!core.thickenQueue.isEmpty()) core.thickenNext(serverLevel);
+        }
         if (time % REPAIR_INTERVAL == Math.floorMod(pos.asLong(), REPAIR_INTERVAL)) {
             core.repairStep(serverLevel);
             if (core.closingDoors) core.closeDoors(serverLevel);
         }
     }
 
-    // ------------------------------------------------------------------ upkeep
-
-    /** Rooms and tunnels standing in the world now: those of the current tier and below that are not queued. */
-    public List<Integer> builtParts() {
-        HivePlan plan = plan();
-        List<Integer> out = new ArrayList<>();
-        if (plan == null) return out;
-        for (int code : allPartsUpTo(plan, tier)) if (!queue.contains(code)) out.add(code);
-        return out;
-    }
-
-    /** Patches holes in one built room or tunnel; moves on to the next once that one is whole. */
-    private void repairStep(ServerLevel level) {
-        double rate = InfestationConfig.REPAIR_RATE.get();
-        HivePlan plan = plan();
-        if (rate <= 0 || plan == null) return;
-        List<Integer> built = builtParts();
-        if (built.isEmpty()) return;
-        repairCursor = Math.floorMod(repairCursor, built.size());
-        int code = built.get(repairCursor);
-        Box box = code >= 0 ? plan.rooms.get(code).box : plan.tunnels.get(-code - 1).box;
-        int budget = Math.max(1, (int) Math.round(REPAIR_PER_SECOND[tier - 1] * rate));
-        int placed = loaded(level, box) ? HiveMaintenance.repair(level, plan, tier, code, new HashSet<>(built), budget) : 0;
-        if (placed < budget) repairCursor++;
-        if (placed > 0) setChanged();
-    }
-
-    /** A player attacked the hive. Hives of tier 2 and up seal their tunnels with doors. */
-    public void onAttacked(ServerLevel level) {
-        if (tier < 2 || !InfestationConfig.CLOSE_DOORS.get()) return;
-        closeDoors(level);
-    }
-
-    private void closeDoors(ServerLevel level) {
-        HivePlan plan = plan();
-        if (plan == null) return;
-        closingDoors = !HiveMaintenance.closeDoors(level, plan, tier, new HashSet<>(builtParts()));
-        setChanged();
-    }
-
-    /** True if the position lies in one of this hive's built rooms or tunnels (walls included). */
-    public boolean contains(BlockPos pos) {
-        HivePlan plan = plan();
-        if (plan == null) return false;
-        int pad = HiveBuilder.extraLayers(4);
-        for (int code : builtParts()) {
-            Box box = code >= 0 ? plan.rooms.get(code).box : plan.tunnels.get(-code - 1).box;
-            if (box.inflate(pad).contains(pos.getX(), pos.getY(), pos.getZ())) return true;
-        }
-        return false;
-    }
-
-    /** Hive cores loaded in this level whose hive contains the position. */
-    public static List<HiveCoreBlockEntity> coresContaining(ServerLevel level, BlockPos pos) {
-        List<HiveCoreBlockEntity> out = new ArrayList<>();
-        for (BlockPos corePos : LOADED.getOrDefault(level.dimension(), Set.of())) {
-            if (corePos.distManhattan(pos) > 1024 || !level.isLoaded(corePos)) continue;
-            if (level.getBlockEntity(corePos) instanceof HiveCoreBlockEntity core && core.contains(pos)) out.add(core);
-        }
-        return out;
-    }
-
-    @Override
-    public void onLoad() {
-        super.onLoad();
-        if (level != null && !level.isClientSide) LOADED.computeIfAbsent(level.dimension(), k -> ConcurrentHashMap.newKeySet()).add(worldPosition);
-    }
-
-    @Override
-    public void setRemoved() {
-        super.setRemoved();
-        if (level != null && !level.isClientSide) {
-            Set<BlockPos> set = LOADED.get(level.dimension());
-            if (set != null) set.remove(worldPosition);
-        }
+    /**
+     * Catches up with the simulation the first time the core ticks after loading: if the hive grew while
+     * unloaded, it grows here too and queues the new parts to build.
+     */
+    private void syncWithRegistry(ServerLevel level) {
+        synced = true;
+        if (plan() == null) return;
+        HiveRegistry.Record record = HiveRegistry.get(level).ensure(worldPosition, tier);
+        while (tier < record.tier && grow()) { }
+        record.tier = tier;
+        record.visitTier = tier;
     }
 
     /**
@@ -212,7 +175,13 @@ public class HiveCoreBlockEntity extends BlockEntity {
                 }
                 PlannedRoom room = plan.rooms.get(code);
                 if (!loaded(level, room.box)) continue;
-                new HiveBuilder(level, HivePlanNbt.toBoundingBox(room.box.inflate(HiveBuilder.extraLayers(4))), tier).buildRoom(room);
+                HiveBuilder builder = HiveBuilder.runtime(level, HivePlanNbt.toBoundingBox(room.box.inflate(HiveBuilder.extraLayers(4))), tier);
+                if (code == 0) {
+                    builder.buildRoom(room, queenTier > 0 && queenTier < tier ? queenTier : 0);
+                    queenTier = tier;
+                } else {
+                    builder.buildRoom(room);
+                }
             } else {
                 int id = -code - 1;
                 if (id >= plan.tunnels.size()) {
@@ -222,14 +191,37 @@ public class HiveCoreBlockEntity extends BlockEntity {
                 PlannedTunnel t = plan.tunnels.get(id);
                 if (queue.contains(t.roomA) || (t.roomB >= 0 && queue.contains(t.roomB))) continue;
                 if (!loaded(level, t.box)) continue;
-                new HiveBuilder(level, HivePlanNbt.toBoundingBox(t.box.inflate(HiveBuilder.extraLayers(4))), tier)
+                HiveBuilder.runtime(level, HivePlanNbt.toBoundingBox(t.box.inflate(HiveBuilder.extraLayers(4))), tier)
                         .buildTunnel(t, plan.rooms.get(t.roomA), t.roomB >= 0 ? plan.rooms.get(t.roomB) : null);
             }
             it.remove();
             built++;
         }
-        if (built > 0) setChanged();
+        if (built > 0) {
+            targetCache.clear();
+            setChanged();
+        }
         return built;
+    }
+
+    /** Wraps one already built part in the extra wall layers of the current tier. */
+    private void thickenNext(ServerLevel level) {
+        HivePlan plan = plan();
+        if (plan == null) {
+            thickenQueue.clear();
+            return;
+        }
+        for (Iterator<Integer> it = thickenQueue.iterator(); it.hasNext(); ) {
+            int code = it.next();
+            Box box = code >= 0 ? plan.rooms.get(code).box : plan.tunnels.get(-code - 1).box;
+            if (!loaded(level, box)) continue;
+            HiveBuilder builder = HiveBuilder.runtime(level, HivePlanNbt.toBoundingBox(box.inflate(HiveBuilder.extraLayers(4))), tier);
+            if (code >= 0) builder.thickenRoom(plan.rooms.get(code));
+            else builder.thickenTunnel(HiveMaintenance.tunnelShape(plan, plan.tunnels.get(-code - 1), tier));
+            it.remove();
+            setChanged();
+            return;
+        }
     }
 
     static boolean loaded(ServerLevel level, Box box) {
@@ -241,14 +233,16 @@ public class HiveCoreBlockEntity extends BlockEntity {
     }
 
     /**
-     * Raises the hive one tier: the queen chamber is rebuilt bigger, the next tier's rooms and tunnels are
-     * queued, and tunnels into the queen chamber are cut again through its new walls.
+     * Raises the hive one tier: the queen chamber is enlarged, the next tier's rooms and tunnels are queued,
+     * tunnels into the queen chamber are cut again through its new walls, and from tier 3 the parts already
+     * standing are queued for thicker walls.
      *
      * @return false if the hive is already tier 4 or has no plan
      */
     public boolean grow() {
         HivePlan plan = plan();
         if (plan == null || tier >= 4) return false;
+        List<Integer> standing = builtParts();
         tier++;
         queue.remove(Integer.valueOf(0));
         queue.add(0, 0);
@@ -258,8 +252,144 @@ public class HiveCoreBlockEntity extends BlockEntity {
             boolean touchesQueen = t.roomA == 0 || t.roomB == 0;
             if ((t.tier == tier || (t.tier < tier && touchesQueen)) && !queue.contains(code)) queue.add(code);
         }
+        if (HiveBuilder.extraLayers(tier) > 0) {
+            for (int code : standing) if (code != 0 && !queue.contains(code) && !thickenQueue.contains(code)) thickenQueue.add(code);
+        }
+        targetCache.clear();
+        if (level instanceof ServerLevel serverLevel) {
+            HiveRegistry.Record record = HiveRegistry.get(serverLevel).ensure(worldPosition, tier);
+            record.tier = Math.max(record.tier, tier);
+            record.visitTier = tier;
+            HiveRegistry.get(serverLevel).setDirty();
+        }
         setChanged();
         return true;
+    }
+
+    // ------------------------------------------------------------------ upkeep
+
+    /** Rooms and tunnels standing in the world now: those of the current tier and below that are not queued. */
+    public List<Integer> builtParts() {
+        HivePlan plan = plan();
+        List<Integer> out = new ArrayList<>();
+        if (plan == null) return out;
+        for (int code : allPartsUpTo(plan, tier)) if (!queue.contains(code)) out.add(code);
+        return out;
+    }
+
+    /**
+     * Patches holes: parts known to be damaged first, and every few seconds one more part in turn, which
+     * catches holes made by terrain, other mods or anything else no event reported.
+     */
+    private void repairStep(ServerLevel level) {
+        double rate = InfestationConfig.REPAIR_RATE.get();
+        HivePlan plan = plan();
+        if (rate <= 0 || plan == null) return;
+        List<Integer> built = builtParts();
+        if (built.isEmpty()) return;
+        int budget = Math.max(1, (int) Math.round(REPAIR_PER_SECOND[tier - 1] * rate));
+        Integer code = null;
+        boolean fromDamage = false;
+        damaged.retainAll(built);
+        if (!damaged.isEmpty()) {
+            code = damaged.iterator().next();
+            fromDamage = true;
+        } else if (++repairTicks % SCAN_EVERY == 0) {
+            repairCursor = Math.floorMod(repairCursor, built.size());
+            code = built.get(repairCursor);
+        }
+        if (code == null) return;
+        Box box = code >= 0 ? plan.rooms.get(code).box : plan.tunnels.get(-code - 1).box;
+        int placed = 0;
+        if (loaded(level, box)) {
+            Set<Integer> builtSet = new HashSet<>(built);
+            final int part = code;
+            HiveMaintenance.Targets targets = targetCache.computeIfAbsent(part, c -> HiveMaintenance.targets(plan, tier, c, builtSet));
+            placed = HiveMaintenance.repair(level, targets, budget);
+        }
+        if (placed < budget) {
+            if (fromDamage) damaged.remove(code);
+            else repairCursor++;
+        }
+        if (placed > 0) setChanged();
+    }
+
+    /** A block of the hive was broken or blown up: its part is repaired first. */
+    public void markDamaged(BlockPos pos) {
+        HivePlan plan = plan();
+        if (plan == null) return;
+        int pad = HiveBuilder.extraLayers(4);
+        for (int code : builtParts()) {
+            Box box = code >= 0 ? plan.rooms.get(code).box : plan.tunnels.get(-code - 1).box;
+            if (box.inflate(pad).contains(pos.getX(), pos.getY(), pos.getZ())) damaged.add(code);
+        }
+    }
+
+    /**
+     * A player (or an explosion) attacked the hive. The hive counts as discovered and remembers the attacker;
+     * hives of tier 2 and up seal their tunnels with doors.
+     */
+    public void onAttacked(ServerLevel level, @Nullable UUID attacker) {
+        HiveRegistry registry = HiveRegistry.get(level);
+        HiveRegistry.Record record = registry.ensure(worldPosition, tier);
+        record.discovered = true;
+        record.lastAttack = level.getGameTime();
+        if (attacker != null) record.attackers.add(attacker);
+        registry.setDirty();
+        if (tier < 2 || !InfestationConfig.CLOSE_DOORS.get()) return;
+        closeDoors(level);
+    }
+
+    private void closeDoors(ServerLevel level) {
+        HivePlan plan = plan();
+        if (plan == null) return;
+        closingDoors = !HiveMaintenance.closeDoors(level, plan, tier, new HashSet<>(builtParts()));
+        setChanged();
+    }
+
+    /** True if the position lies in one of this hive's built rooms or tunnels (walls included). */
+    public boolean contains(BlockPos pos) {
+        HivePlan plan = plan();
+        if (plan == null) return false;
+        int pad = HiveBuilder.extraLayers(4);
+        for (int code : builtParts()) {
+            Box box = code >= 0 ? plan.rooms.get(code).box : plan.tunnels.get(-code - 1).box;
+            if (box.inflate(pad).contains(pos.getX(), pos.getY(), pos.getZ())) return true;
+        }
+        return false;
+    }
+
+    /** Hive cores loaded in this level. */
+    public static List<HiveCoreBlockEntity> loadedCores(ServerLevel level) {
+        List<HiveCoreBlockEntity> out = new ArrayList<>();
+        for (BlockPos corePos : LOADED.getOrDefault(level.dimension(), Set.of())) {
+            if (level.isLoaded(corePos) && level.getBlockEntity(corePos) instanceof HiveCoreBlockEntity core) out.add(core);
+        }
+        return out;
+    }
+
+    /** Hive cores loaded in this level whose hive contains the position. */
+    public static List<HiveCoreBlockEntity> coresContaining(ServerLevel level, BlockPos pos) {
+        List<HiveCoreBlockEntity> out = new ArrayList<>();
+        for (HiveCoreBlockEntity core : loadedCores(level)) {
+            if (core.getBlockPos().distManhattan(pos) <= 1024 && core.contains(pos)) out.add(core);
+        }
+        return out;
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (level != null && !level.isClientSide) LOADED.computeIfAbsent(level.dimension(), k -> ConcurrentHashMap.newKeySet()).add(worldPosition);
+    }
+
+    @Override
+    public void setRemoved() {
+        super.setRemoved();
+        if (level != null && !level.isClientSide) {
+            Set<BlockPos> set = LOADED.get(level.dimension());
+            if (set != null) set.remove(worldPosition);
+        }
     }
 
     @Override
@@ -268,8 +398,8 @@ public class HiveCoreBlockEntity extends BlockEntity {
         if (planTag != null) tag.put("Plan", planTag);
         tag.putInt("Tier", tier);
         tag.putIntArray("Queue", queue.stream().mapToInt(Integer::intValue).toArray());
-        tag.putBoolean("Discovered", discovered);
-        tag.putInt("Food", food);
+        tag.putIntArray("ThickenQueue", thickenQueue.stream().mapToInt(Integer::intValue).toArray());
+        tag.putInt("QueenTier", queenTier);
         tag.putInt("RepairCursor", repairCursor);
         tag.putBoolean("ClosingDoors", closingDoors);
     }
@@ -282,9 +412,13 @@ public class HiveCoreBlockEntity extends BlockEntity {
         tier = Math.max(1, tag.getInt("Tier"));
         queue.clear();
         for (int code : tag.getIntArray("Queue")) queue.add(code);
-        discovered = tag.getBoolean("Discovered");
-        food = tag.getInt("Food");
+        thickenQueue.clear();
+        for (int code : tag.getIntArray("ThickenQueue")) thickenQueue.add(code);
+        // Hives saved before queenTier existed: their queen chamber stands at the current tier unless queued.
+        queenTier = tag.contains("QueenTier") ? tag.getInt("QueenTier") : (queue.contains(0) ? 0 : tier);
         repairCursor = tag.getInt("RepairCursor");
         closingDoors = tag.getBoolean("ClosingDoors");
+        targetCache.clear();
+        synced = false;
     }
 }

@@ -79,6 +79,41 @@ public final class InfestationConfig {
                     "tier 4 both ends of every tunnel.")
             .define("closeDoorsWhenAttacked", true);
 
+    public static final ModConfigSpec.IntValue MAX_AWAKE_HIVES = BUILDER
+            .comment("How many loaded hives do live work (building, repair, doors, later their mobs) at once.",
+                    "A hive with a player inside is always awake, even over this cap. Next come hives under attack,",
+                    "then the hives nearest a player. Hives whose chunks are not loaded are simulated and cost almost nothing.")
+            .defineInRange("maxAwakeHives", 8, 1, 256);
+
+    public static final ModConfigSpec.BooleanValue SIMULATE_UNLOADED_HIVES = BUILDER
+            .comment("Discovered hives keep growing and spreading while their chunks are not loaded.")
+            .define("simulateUnloadedHives", true);
+
+    public static final ModConfigSpec.BooleanValue GROW_ONLY_WITH_PLAYERS_ONLINE = BUILDER
+            .comment("Hive time (growth and spreading) only passes while at least one player is online.",
+                    "If false it passes whenever the server is running, even with nobody online.")
+            .define("growOnlyWithPlayersOnline", true);
+
+    public static final ModConfigSpec.IntValue MAX_CATCH_UP_TIERS = BUILDER
+            .comment("The most tiers an unloaded hive can gain since a player was last near it. 0 stops growth while unloaded.")
+            .defineInRange("maxCatchUpTiers", 1, 0, 3);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> DAYS_PER_TIER = BUILDER
+            .comment("In-game days of hive time a discovered hive needs to grow from tier 1 to 2, 2 to 3, and 3 to 4.")
+            .defineList("daysPerTier", List.of(3, 5, 7), () -> 3, o -> o instanceof Integer i && i >= 1);
+
+    public static final ModConfigSpec.IntValue SPREAD_INTERVAL_DAYS = BUILDER
+            .comment("Discovered hives of tier 3 and up found a new hive once every this many in-game days of hive time.")
+            .defineInRange("spreadIntervalDays", 7, 1, 1000);
+
+    public static final ModConfigSpec.IntValue SPREAD_MIN_DISTANCE = BUILDER
+            .comment("How far from its parent a spread hive is placed, in blocks: at least this...")
+            .defineInRange("spreadMinDistance", 250, 64, 10000);
+
+    public static final ModConfigSpec.IntValue SPREAD_MAX_DISTANCE = BUILDER
+            .comment("...and at most this.")
+            .defineInRange("spreadMaxDistance", 450, 64, 10000);
+
     public static final ModConfigSpec.DoubleValue PHEROMONE_GLAND_CHANCE = BUILDER
             .comment("Chance that an arthropod killed by a player drops a pheromone gland.")
             .defineInRange("pheromoneGlandChance", 0.03, 0.0, 1.0);
