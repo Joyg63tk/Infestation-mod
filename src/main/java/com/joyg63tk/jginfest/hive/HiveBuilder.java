@@ -11,6 +11,7 @@ import com.joyg63tk.jginfest.hive.plan.PlannedRoom;
 import com.joyg63tk.jginfest.hive.plan.PlannedTunnel;
 import com.joyg63tk.jginfest.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -46,6 +47,7 @@ public final class HiveBuilder {
     private final BoundingBox clip;
     private final int tier;
     private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+    private final BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
 
     private final BlockState air = Blocks.AIR.defaultBlockState();
     private final BlockState resin = ModBlocks.HIVE_RESIN.get().defaultBlockState();
@@ -188,7 +190,8 @@ public final class HiveBuilder {
         void ceilingWebs(double chance) {
             for (int[] col : shape.columns) {
                 int top = floorY + col[2] - 1;
-                if (col[2] >= 4 && hash(col[0], top, col[1], 7) < chance) set(col[0], top, col[1], web);
+                if (col[2] >= 4 && hash(col[0], top, col[1], 7) < chance && sturdy(col[0], top + 1, col[1], Direction.DOWN))
+                    set(col[0], top, col[1], web);
             }
         }
 
@@ -334,7 +337,7 @@ public final class HiveBuilder {
             }
             for (int[] col : free(0.7, 1.0)) {
                 double h = hash(col[0], floorY, col[1], 40);
-                if (h < 0.15) set(col[0], floorY, col[1], web);
+                if (h < 0.15 && sturdy(col[0], floorY - 1, col[1], Direction.UP)) set(col[0], floorY, col[1], web);
                 else if (h < 0.2) set(col[0], floorY, col[1], Blocks.BONE_BLOCK.defaultBlockState());
             }
             ceilingLights(lumen, 0.04, 41);
@@ -343,7 +346,8 @@ public final class HiveBuilder {
         void junction() {
             ceilingWebs(0.12);
             ceilingLights(lumen, 0.05, 50);
-            for (int[] col : free(0.6, 1.0)) if (hash(col[0], floorY, col[1], 51) < 0.1) set(col[0], floorY, col[1], web);
+            for (int[] col : free(0.6, 1.0))
+                if (hash(col[0], floorY, col[1], 51) < 0.1 && sturdy(col[0], floorY - 1, col[1], Direction.UP)) set(col[0], floorY, col[1], web);
         }
 
         void grazerPen() {
@@ -448,18 +452,29 @@ public final class HiveBuilder {
             else set(x, y, z, HiveGeometry.hash01(t.seed, x, y, z) < 0.015 ? lumen : hardened);
         }
 
+        // Cobwebs sit on solid floor or hang from a solid ceiling, never in open air (such as where an
+        // entrance comes out of the ground).
         double webChance = InfestationConfig.TUNNEL_COBWEB_CHANCE.get();
         for (long p : shape.tube) {
             if (!shape.mainPart.contains(p)) continue;
             int x = HiveGeometry.x(p), y = HiveGeometry.y(p), z = HiveGeometry.z(p);
+            if (!canSet(x, y, z)) continue;
             boolean floor = !shape.tube.contains(HiveGeometry.pack(x, y - 1, z));
             boolean ceiling = !shape.tube.contains(HiveGeometry.pack(x, y + 1, z));
             boolean edge = !shape.tube.contains(HiveGeometry.pack(x + 1, y, z)) || !shape.tube.contains(HiveGeometry.pack(x - 1, y, z))
                     || !shape.tube.contains(HiveGeometry.pack(x, y, z + 1)) || !shape.tube.contains(HiveGeometry.pack(x, y, z - 1));
             double h = HiveGeometry.hash01(t.seed ^ 0x2545F4914F6CDD1DL, x, y, z);
-            boolean walkway = floor || shape.tube.contains(HiveGeometry.pack(x, y - 1, z)) && !shape.tube.contains(HiveGeometry.pack(x, y - 2, z));
-            if ((walkway && h < webChance) || (ceiling && edge && h < webChance * 2)) set(x, y, z, web);
+            boolean onFloor = floor && h < webChance && sturdy(x, y - 1, z, Direction.UP);
+            boolean underCeiling = ceiling && edge && h < webChance * 2 && sturdy(x, y + 1, z, Direction.DOWN);
+            if (onFloor || underCeiling) set(x, y, z, web);
         }
+    }
+
+    /** True if the block at x, y, z has a full, solid face on the given side. */
+    private boolean sturdy(int x, int y, int z, Direction face) {
+        if (!canSet(x, y, z)) return false;
+        probe.set(x, y, z);
+        return level.getBlockState(probe).isFaceSturdy(level, probe, face);
     }
 
     /** Hive resin spread over the ground around an entrance, and a resin mound the tunnel opens through. */
