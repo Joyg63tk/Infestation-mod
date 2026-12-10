@@ -107,7 +107,9 @@ public final class InfestationConfig {
             .defineInRange("spreadIntervalDays", 7, 1, 1000);
 
     public static final ModConfigSpec.IntValue SPREAD_MIN_DISTANCE = BUILDER
-            .comment("How far from its parent a spread hive is placed, in blocks: at least this...")
+            .comment("How far from its parent a spread hive is placed, in blocks: at least this...",
+                    "Note: a spread hive always keeps at least 200 blocks from every other hive, so values below 200",
+                    "make most spreads fail. Only hives of tier 3 and up spread.")
             .defineInRange("spreadMinDistance", 250, 64, 10000);
 
     public static final ModConfigSpec.IntValue SPREAD_MAX_DISTANCE = BUILDER
