@@ -5,11 +5,14 @@ import com.joyg63tk.jginfest.registry.ModTags;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
@@ -21,31 +24,31 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.pathfinder.PathComputationType;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.EntityCollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-import java.util.ArrayDeque;
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * Hive door. Closed, it looks and acts like a hardened resin wall, so attackers cannot tell it from the
  * hive's walls; hive members pass through it anyway. Open, it is invisible and has no shape at all.
  * Players open it only by breaking it or by using a pheromone gland on it, which opens every door
- * block connected to it.
+ * block connected to it, one after another in a ripple.
  */
 public class HiveDoorBlock extends Block {
     public static final MapCodec<HiveDoorBlock> CODEC = simpleCodec(HiveDoorBlock::new);
     public static final BooleanProperty OPEN = BlockStateProperties.OPEN;
-    /** Most door blocks one gland use opens. */
-    private static final int MAX_CHAIN = 512;
+    /** Set while the block waits for its turn in a ripple: when its tick comes, it flips open or closed. */
+    public static final BooleanProperty RIPPLE = BooleanProperty.create("ripple");
+    /** Ticks between one door block flipping and the next: half a second. */
+    public static final int RIPPLE_DELAY = 10;
 
     public HiveDoorBlock(Properties properties) {
         super(properties);
-        registerDefaultState(stateDefinition.any().setValue(OPEN, false));
+        registerDefaultState(stateDefinition.any().setValue(OPEN, false).setValue(RIPPLE, false));
     }
 
     @Override
@@ -55,7 +58,7 @@ public class HiveDoorBlock extends Block {
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(OPEN);
+        builder.add(OPEN, RIPPLE);
     }
 
     public static boolean isHiveMember(Entity entity) {
@@ -105,37 +108,39 @@ public class HiveDoorBlock extends Block {
         if (!stack.is(ModItems.PHEROMONE_GLAND.get()) || state.getValue(OPEN)) {
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }
-        if (!level.isClientSide) {
-            setChain(level, pos, true);
-            level.playSound(null, pos, SoundEvents.HONEY_BLOCK_SLIDE, SoundSource.BLOCKS, 1.0f, 0.6f);
-        }
+        if (!level.isClientSide && level instanceof ServerLevel serverLevel) startRipple(serverLevel, pos, 1);
         return ItemInteractionResult.sidedSuccess(level.isClientSide);
     }
 
     /**
-     * Opens or closes the door block at {@code start} and every door block connected to it.
-     *
-     * @return how many blocks changed
+     * Starts a ripple at a door block: it flips (open to closed or closed to open) after {@code delay} ticks,
+     * then every connected door block in the same state flips half a second after its neighbour.
      */
-    public static int setChain(Level level, BlockPos start, boolean open) {
-        Set<BlockPos> seen = new HashSet<>();
-        ArrayDeque<BlockPos> todo = new ArrayDeque<>();
-        todo.add(start.immutable());
-        seen.add(start.immutable());
-        int changed = 0;
-        while (!todo.isEmpty() && seen.size() <= MAX_CHAIN) {
-            BlockPos pos = todo.poll();
-            BlockState state = level.getBlockState(pos);
-            if (!(state.getBlock() instanceof HiveDoorBlock)) continue;
-            if (state.getValue(OPEN) != open) {
-                level.setBlock(pos, state.setValue(OPEN, open), Block.UPDATE_ALL);
-                changed++;
-            }
-            for (Direction dir : Direction.values()) {
-                BlockPos next = pos.relative(dir);
-                if (seen.add(next) && level.getBlockState(next).getBlock() instanceof HiveDoorBlock) todo.add(next);
-            }
+    public static void startRipple(ServerLevel level, BlockPos pos, int delay) {
+        BlockState state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof HiveDoorBlock door) || state.getValue(RIPPLE)) return;
+        level.setBlock(pos, state.setValue(RIPPLE, true), Block.UPDATE_CLIENTS);
+        level.scheduleTick(pos, door, delay);
+    }
+
+    @Override
+    protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+        if (!state.getValue(RIPPLE)) return;
+        boolean wasOpen = state.getValue(OPEN);
+        // Pass the ripple on to connected door blocks that are still in the old state.
+        for (Direction dir : Direction.values()) {
+            BlockPos next = pos.relative(dir);
+            BlockState other = level.getBlockState(next);
+            if (other.getBlock() instanceof HiveDoorBlock && other.getValue(OPEN) == wasOpen && !other.getValue(RIPPLE))
+                startRipple(level, next, RIPPLE_DELAY);
         }
-        return changed;
+        // A door never closes on a player or mob standing in it: it waits and tries again.
+        if (wasOpen && !level.getEntitiesOfClass(LivingEntity.class, new AABB(pos), e -> !isHiveMember(e)).isEmpty()) {
+            level.scheduleTick(pos, this, RIPPLE_DELAY);
+            return;
+        }
+        level.setBlock(pos, state.setValue(OPEN, !wasOpen).setValue(RIPPLE, false), Block.UPDATE_ALL);
+        level.playSound(null, pos, SoundEvents.SLIME_SQUISH_SMALL, SoundSource.BLOCKS, 0.7f,
+                (wasOpen ? 0.6f : 0.9f) + random.nextFloat() * 0.2f);
     }
 }

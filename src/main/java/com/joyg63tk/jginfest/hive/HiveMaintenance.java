@@ -149,28 +149,40 @@ public final class HiveMaintenance {
     }
 
     /**
-     * Closes every door of the hive: fills its openings with closed doors and closes open ones.
+     * Closes every door of the hive. Empty openings are first filled with open (invisible) door blocks; then a
+     * ripple starting in the middle of each opening closes them one after another.
      *
-     * @return true if every door block is in place (none was blocked by a mob or player standing in it)
+     * @return true if every opening was reached (none had its chunk unloaded)
      */
     public static boolean closeDoors(ServerLevel level, HivePlan plan, int tier, Set<Integer> built) {
-        BlockState closed = ModBlocks.HIVE_DOOR.get().defaultBlockState();
+        BlockState open = ModBlocks.HIVE_DOOR.get().defaultBlockState().setValue(HiveDoorBlock.OPEN, true);
         boolean complete = true;
         for (int[] site : doorSites(plan, tier, built)) {
-            for (BlockPos pos : doorBlocks(plan, tier, site[0], site[1])) {
+            List<BlockPos> cells = doorBlocks(plan, tier, site[0], site[1]);
+            BlockPos seed = null;
+            double best = Double.MAX_VALUE;
+            PlannedTunnel t = plan.tunnels.get(site[0]);
+            Door d = site[1] == 0 ? t.doorA : t.doorB;
+            for (BlockPos pos : cells) {
                 if (!level.isLoaded(pos)) {
                     complete = false;
                     continue;
                 }
                 BlockState current = level.getBlockState(pos);
-                boolean openDoor = current.getBlock() instanceof HiveDoorBlock && current.getValue(HiveDoorBlock.OPEN);
-                if (!openDoor && !(current.isAir() || current.canBeReplaced())) continue;
-                if (!level.getEntitiesOfClass(LivingEntity.class, new AABB(pos), e -> !HiveDoorBlock.isHiveMember(e)).isEmpty()) {
-                    complete = false;
-                    continue;
+                boolean door = current.getBlock() instanceof HiveDoorBlock;
+                if (!door && (current.isAir() || current.canBeReplaced())) {
+                    level.setBlock(pos, open, Block.UPDATE_ALL);
+                    door = true;
+                    current = open;
                 }
-                level.setBlock(pos, closed, Block.UPDATE_ALL);
+                if (!door || !current.getValue(HiveDoorBlock.OPEN)) continue;
+                double dist = pos.distToCenterSqr(d.x() + 0.5, d.y() + t.height / 2.0, d.z() + 0.5);
+                if (dist < best) {
+                    best = dist;
+                    seed = pos;
+                }
             }
+            if (seed != null) HiveDoorBlock.startRipple(level, seed, 1);
         }
         return complete;
     }
