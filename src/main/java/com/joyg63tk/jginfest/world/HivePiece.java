@@ -30,7 +30,7 @@ public class HivePiece extends StructurePiece {
     private final CompoundTag data;
 
     private HivePiece(CompoundTag data, Box box) {
-        super(ModStructures.HIVE_PIECE.get(), 0, HivePlanNbt.toBoundingBox(box));
+        super(ModStructures.HIVE_PIECE.get(), 0, HivePlanNbt.toBoundingBox(box.inflate(HiveBuilder.extraLayers(4))));
         this.data = data;
     }
 

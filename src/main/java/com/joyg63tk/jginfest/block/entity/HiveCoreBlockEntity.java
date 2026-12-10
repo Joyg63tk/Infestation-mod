@@ -1,7 +1,9 @@
 package com.joyg63tk.jginfest.block.entity;
 
 import com.joyg63tk.jginfest.Infestation;
+import com.joyg63tk.jginfest.InfestationConfig;
 import com.joyg63tk.jginfest.hive.HiveBuilder;
+import com.joyg63tk.jginfest.hive.HiveMaintenance;
 import com.joyg63tk.jginfest.hive.HivePlanNbt;
 import com.joyg63tk.jginfest.hive.plan.Box;
 import com.joyg63tk.jginfest.hive.plan.HivePlan;
@@ -11,6 +13,7 @@ import com.joyg63tk.jginfest.registry.ModBlockEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -18,6 +21,10 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Iterator;
 import java.util.List;
 
@@ -31,6 +38,11 @@ import java.util.List;
  */
 public class HiveCoreBlockEntity extends BlockEntity {
     private static final int BUILD_INTERVAL = 40;
+    private static final int REPAIR_INTERVAL = 20;
+    /** Blocks patched per second at tiers 1 to 4, before the repairRate config. */
+    private static final int[] REPAIR_PER_SECOND = {2, 3, 4, 6};
+    /** Loaded hive cores per dimension, so an attack on a hive block can find its hive. */
+    private static final Map<ResourceKey<Level>, Set<BlockPos>> LOADED = new ConcurrentHashMap<>();
 
     @Nullable
     private CompoundTag planTag;
@@ -43,6 +55,10 @@ public class HiveCoreBlockEntity extends BlockEntity {
     private boolean discovered;
     /** Food stockpile that will pay for growth. Not used until mobs exist. */
     private int food;
+    /** Next room or tunnel the repair pass looks at, as an index into the built parts. */
+    private int repairCursor;
+    /** True while some door could not close yet (a player stood in it, or its chunk was unloaded). */
+    private boolean closingDoors;
 
     public HiveCoreBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.HIVE_CORE.get(), pos, state);
@@ -87,8 +103,90 @@ public class HiveCoreBlockEntity extends BlockEntity {
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, HiveCoreBlockEntity core) {
-        if (core.queue.isEmpty() || level.getGameTime() % BUILD_INTERVAL != Math.floorMod(pos.asLong(), BUILD_INTERVAL)) return;
-        if (level instanceof ServerLevel serverLevel) core.buildQueued(serverLevel, 1);
+        if (!(level instanceof ServerLevel serverLevel)) return;
+        long time = level.getGameTime();
+        if (!core.queue.isEmpty() && time % BUILD_INTERVAL == Math.floorMod(pos.asLong(), BUILD_INTERVAL)) core.buildQueued(serverLevel, 1);
+        if (time % REPAIR_INTERVAL == Math.floorMod(pos.asLong(), REPAIR_INTERVAL)) {
+            core.repairStep(serverLevel);
+            if (core.closingDoors) core.closeDoors(serverLevel);
+        }
+    }
+
+    // ------------------------------------------------------------------ upkeep
+
+    /** Rooms and tunnels standing in the world now: those of the current tier and below that are not queued. */
+    public List<Integer> builtParts() {
+        HivePlan plan = plan();
+        List<Integer> out = new ArrayList<>();
+        if (plan == null) return out;
+        for (int code : allPartsUpTo(plan, tier)) if (!queue.contains(code)) out.add(code);
+        return out;
+    }
+
+    /** Patches holes in one built room or tunnel; moves on to the next once that one is whole. */
+    private void repairStep(ServerLevel level) {
+        double rate = InfestationConfig.REPAIR_RATE.get();
+        HivePlan plan = plan();
+        if (rate <= 0 || plan == null) return;
+        List<Integer> built = builtParts();
+        if (built.isEmpty()) return;
+        repairCursor = Math.floorMod(repairCursor, built.size());
+        int code = built.get(repairCursor);
+        Box box = code >= 0 ? plan.rooms.get(code).box : plan.tunnels.get(-code - 1).box;
+        int budget = Math.max(1, (int) Math.round(REPAIR_PER_SECOND[tier - 1] * rate));
+        int placed = loaded(level, box) ? HiveMaintenance.repair(level, plan, tier, code, new HashSet<>(built), budget) : 0;
+        if (placed < budget) repairCursor++;
+        if (placed > 0) setChanged();
+    }
+
+    /** A player attacked the hive. Hives of tier 2 and up seal their tunnels with doors. */
+    public void onAttacked(ServerLevel level) {
+        if (tier < 2 || !InfestationConfig.CLOSE_DOORS.get()) return;
+        closeDoors(level);
+    }
+
+    private void closeDoors(ServerLevel level) {
+        HivePlan plan = plan();
+        if (plan == null) return;
+        closingDoors = !HiveMaintenance.closeDoors(level, plan, tier, new HashSet<>(builtParts()));
+        setChanged();
+    }
+
+    /** True if the position lies in one of this hive's built rooms or tunnels (walls included). */
+    public boolean contains(BlockPos pos) {
+        HivePlan plan = plan();
+        if (plan == null) return false;
+        int pad = HiveBuilder.extraLayers(4);
+        for (int code : builtParts()) {
+            Box box = code >= 0 ? plan.rooms.get(code).box : plan.tunnels.get(-code - 1).box;
+            if (box.inflate(pad).contains(pos.getX(), pos.getY(), pos.getZ())) return true;
+        }
+        return false;
+    }
+
+    /** Hive cores loaded in this level whose hive contains the position. */
+    public static List<HiveCoreBlockEntity> coresContaining(ServerLevel level, BlockPos pos) {
+        List<HiveCoreBlockEntity> out = new ArrayList<>();
+        for (BlockPos corePos : LOADED.getOrDefault(level.dimension(), Set.of())) {
+            if (corePos.distManhattan(pos) > 1024 || !level.isLoaded(corePos)) continue;
+            if (level.getBlockEntity(corePos) instanceof HiveCoreBlockEntity core && core.contains(pos)) out.add(core);
+        }
+        return out;
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (level != null && !level.isClientSide) LOADED.computeIfAbsent(level.dimension(), k -> ConcurrentHashMap.newKeySet()).add(worldPosition);
+    }
+
+    @Override
+    public void setRemoved() {
+        super.setRemoved();
+        if (level != null && !level.isClientSide) {
+            Set<BlockPos> set = LOADED.get(level.dimension());
+            if (set != null) set.remove(worldPosition);
+        }
     }
 
     /**
@@ -114,7 +212,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
                 }
                 PlannedRoom room = plan.rooms.get(code);
                 if (!loaded(level, room.box)) continue;
-                new HiveBuilder(level, HivePlanNbt.toBoundingBox(room.box), tier).buildRoom(room);
+                new HiveBuilder(level, HivePlanNbt.toBoundingBox(room.box.inflate(HiveBuilder.extraLayers(4))), tier).buildRoom(room);
             } else {
                 int id = -code - 1;
                 if (id >= plan.tunnels.size()) {
@@ -124,7 +222,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
                 PlannedTunnel t = plan.tunnels.get(id);
                 if (queue.contains(t.roomA) || (t.roomB >= 0 && queue.contains(t.roomB))) continue;
                 if (!loaded(level, t.box)) continue;
-                new HiveBuilder(level, HivePlanNbt.toBoundingBox(t.box), tier)
+                new HiveBuilder(level, HivePlanNbt.toBoundingBox(t.box.inflate(HiveBuilder.extraLayers(4))), tier)
                         .buildTunnel(t, plan.rooms.get(t.roomA), t.roomB >= 0 ? plan.rooms.get(t.roomB) : null);
             }
             it.remove();
@@ -134,7 +232,8 @@ public class HiveCoreBlockEntity extends BlockEntity {
         return built;
     }
 
-    private static boolean loaded(ServerLevel level, Box box) {
+    static boolean loaded(ServerLevel level, Box box) {
+        box = box.inflate(HiveBuilder.extraLayers(4));
         for (int cx = box.minX() >> 4; cx <= box.maxX() >> 4; cx++)
             for (int cz = box.minZ() >> 4; cz <= box.maxZ() >> 4; cz++)
                 if (!level.hasChunk(cx, cz)) return false;
@@ -171,6 +270,8 @@ public class HiveCoreBlockEntity extends BlockEntity {
         tag.putIntArray("Queue", queue.stream().mapToInt(Integer::intValue).toArray());
         tag.putBoolean("Discovered", discovered);
         tag.putInt("Food", food);
+        tag.putInt("RepairCursor", repairCursor);
+        tag.putBoolean("ClosingDoors", closingDoors);
     }
 
     @Override
@@ -183,5 +284,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
         for (int code : tag.getIntArray("Queue")) queue.add(code);
         discovered = tag.getBoolean("Discovered");
         food = tag.getInt("Food");
+        repairCursor = tag.getInt("RepairCursor");
+        closingDoors = tag.getBoolean("ClosingDoors");
     }
 }

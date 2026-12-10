@@ -11,6 +11,7 @@ import com.joyg63tk.jginfest.hive.plan.PlannedRoom;
 import com.joyg63tk.jginfest.hive.plan.PlannedTunnel;
 import com.joyg63tk.jginfest.hive.plan.RoomType;
 import com.joyg63tk.jginfest.registry.ModBlocks;
+import com.joyg63tk.jginfest.registry.ModTags;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -31,6 +32,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -160,6 +162,9 @@ public final class HiveBuilder {
         for (long p : shape.interior) set(p, air);
         BlockState outerState = tier >= 3 ? chitin : hardened;
         for (long p : outer) set(p, outerState);
+        LinkedHashSet<Long> sealed = new LinkedHashSet<>(both);
+        sealed.addAll(outer);
+        thicken(sealed, outerState);
         RoomTheme theme = RoomTheme.of(room.type, tier);
         for (long p : inner) {
             int x = HiveGeometry.x(p), y = HiveGeometry.y(p), z = HiveGeometry.z(p);
@@ -192,6 +197,34 @@ public final class HiveBuilder {
             case SCAVENGER_STASH -> d.scavengerStash();
         }
         d.themeDecor();
+    }
+
+    /** Extra wall layers outside a room or tunnel: one at tier 3, two at tier 4. Interiors keep their size. */
+    public static int extraLayers(int tier) {
+        return tier >= 4 ? 2 : (tier >= 3 ? 1 : 0);
+    }
+
+    /**
+     * Wraps {@code inside} (an element's air and walls) in extra layers of wall. A layer only replaces solid
+     * ground and fluids: open air may belong to another room or tunnel, and hive blocks are left alone.
+     */
+    private void thicken(Set<Long> inside, BlockState wall) {
+        Set<Long> grown = inside;
+        for (int i = 0; i < extraLayers(tier); i++) {
+            LinkedHashSet<Long> layer = HiveGeometry.shell(grown);
+            for (long p : layer) {
+                int x = HiveGeometry.x(p), y = HiveGeometry.y(p), z = HiveGeometry.z(p);
+                if (!canSet(x, y, z)) continue;
+                BlockState current = get(x, y, z);
+                if (current.isAir() || current.is(ModTags.HIVE_BLOCKS) || current.hasBlockEntity()) continue;
+                set(x, y, z, wall);
+            }
+            if (i + 1 < extraLayers(tier)) {
+                LinkedHashSet<Long> next = new LinkedHashSet<>(grown);
+                next.addAll(layer);
+                grown = next;
+            }
+        }
     }
 
     // ------------------------------------------------------------------ Nether themes
@@ -793,13 +826,25 @@ public final class HiveBuilder {
         if (t.entrance) buildEntranceSurface(t, shape);
 
         for (long p : shape.tube) set(p, air);
+        RoomShape shapeA = null, shapeB = null;
         for (long p : HiveGeometry.shell(shape.tube)) {
             int x = HiveGeometry.x(p), y = HiveGeometry.y(p), z = HiveGeometry.z(p);
             if (!canSet(x, y, z)) continue;
             BlockState current = get(x, y, z);
-            // Leave open space alone: room interiors, natural caves and the open sky at an entrance.
-            if (current.isAir() || current.is(Blocks.COBWEB) || current.is(ModBlocks.HIVE_EGG.get())
-                    || current.is(ModBlocks.RESIN_COCOON.get())) continue;
+            if (current.is(Blocks.COBWEB) || current.is(ModBlocks.HIVE_EGG.get()) || current.is(ModBlocks.RESIN_COCOON.get())) continue;
+            if (current.isAir()) {
+                // Walls and ceilings stay open where a cave, a ravine or the open sky crosses the tunnel. The floor
+                // is always laid, so a cave cannot leave a gap underfoot, except at the mouth of an entrance and
+                // inside the rooms the tunnel joins.
+                long above = HiveGeometry.pack(x, y + 1, z);
+                boolean floor = shape.tube.contains(above) && (!t.entrance || shape.mainPart.contains(above));
+                if (!floor) continue;
+                if (shapeA == null) {
+                    shapeA = HiveGeometry.roomShape(roomA, tier);
+                    shapeB = roomB == null ? null : HiveGeometry.roomShape(roomB, tier);
+                }
+                if (shapeA.isInterior(x, y, z) || (shapeB != null && shapeB.isInterior(x, y, z))) continue;
+            }
             int growth = overgrowth(x, y, z);
             double pick = HiveGeometry.hash01(t.seed ^ 0x9E3779B97F4A7C15L, x, y, z);
             if (shape.tube.contains(HiveGeometry.pack(x, y + 1, z))) set(x, y, z, growth > 0 && pick < 0.75 ? nylium(growth) : resin);
@@ -812,6 +857,12 @@ public final class HiveBuilder {
                 else set(x, y, z, hardened);
             }
         }
+        if (extraLayers(tier) > 0) {
+            LinkedHashSet<Long> sealed = new LinkedHashSet<>(shape.tube);
+            sealed.addAll(HiveGeometry.shell(shape.tube));
+            thicken(sealed, tier >= 3 ? chitin : hardened);
+        }
+
         // Plants and vines in the crimson and warped patches (after the shell, so their ground exists).
         for (long p : shape.tube) {
             if (!shape.mainPart.contains(p)) continue;

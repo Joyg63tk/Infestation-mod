@@ -14,7 +14,9 @@ public final class ModCreativeTabs {
                         output.accept(ModBlocks.HIVE_RESIN.get());
                         output.accept(ModBlocks.HARDENED_RESIN.get());
                         output.accept(ModBlocks.CHITIN_PLATING.get());
+                        output.accept(ModBlocks.HIVE_DOOR.get());
                         output.accept(ModBlocks.LUMEN_POD.get());
+                        output.accept(ModItems.PHEROMONE_GLAND.get());
                         output.accept(ModBlocks.HIVE_EGG.get());
                         output.accept(ModBlocks.RESIN_COCOON.get());
                         output.accept(ModBlocks.HIVE_CORE.get());

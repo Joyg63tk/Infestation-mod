@@ -1,0 +1,14 @@
+{
+  "replace": false,
+  "values": [
+    "jginfest:hive_resin",
+    "jginfest:hardened_resin",
+    "jginfest:chitin_plating",
+    "jginfest:hive_door",
+    "jginfest:core_carapace",
+    "jginfest:hive_core",
+    "jginfest:hive_egg",
+    "jginfest:resin_cocoon",
+    "jginfest:lumen_pod"
+  ]
+}

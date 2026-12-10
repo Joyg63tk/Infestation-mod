@@ -5,6 +5,7 @@
     "jginfest:hardened_resin",
     "jginfest:chitin_plating",
     "jginfest:hive_core",
-    "jginfest:core_carapace"
+    "jginfest:core_carapace",
+    "jginfest:hive_door"
   ]
 }

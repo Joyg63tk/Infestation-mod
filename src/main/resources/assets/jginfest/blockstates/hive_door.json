@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "open=false": {
+      "model": "jginfest:block/hive_door"
+    },
+    "open=true": {
+      "model": "jginfest:block/hive_door"
+    }
+  }
+}

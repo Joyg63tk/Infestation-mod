@@ -1,0 +1,177 @@
+package com.joyg63tk.jginfest.hive;
+
+import com.joyg63tk.jginfest.block.HiveDoorBlock;
+import com.joyg63tk.jginfest.hive.plan.Door;
+import com.joyg63tk.jginfest.hive.plan.HiveGeometry;
+import com.joyg63tk.jginfest.hive.plan.HiveGeometry.RoomShape;
+import com.joyg63tk.jginfest.hive.plan.HiveGeometry.TunnelShape;
+import com.joyg63tk.jginfest.hive.plan.HivePlan;
+import com.joyg63tk.jginfest.hive.plan.PlannedRoom;
+import com.joyg63tk.jginfest.hive.plan.PlannedTunnel;
+import com.joyg63tk.jginfest.hive.plan.RoomType;
+import com.joyg63tk.jginfest.registry.ModBlocks;
+import com.joyg63tk.jginfest.registry.ModTags;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * What a hive does to keep itself whole: it patches holes in the walls, floors and ceilings of its built
+ * rooms and tunnels, and when attacked it seals tunnels with hive doors. Everything is worked out from the
+ * hive's plan, so a hole made by a player, a cave or another mod's terrain looks the same.
+ * <p>
+ * Until Worker mobs exist the hive core does this work itself; later the Workers will take these jobs.
+ */
+public final class HiveMaintenance {
+    private HiveMaintenance() {}
+
+    public static TunnelShape tunnelShape(HivePlan plan, PlannedTunnel t, int tier) {
+        PlannedRoom a = plan.rooms.get(t.roomA);
+        int depthA = HiveGeometry.corridorDepth(a, t.doorA, tier);
+        int depthB = t.roomB >= 0 ? HiveGeometry.corridorDepth(plan.rooms.get(t.roomB), t.doorB, tier) : 0;
+        return HiveGeometry.tunnelShape(t, depthA, depthB);
+    }
+
+    /**
+     * Patches up to {@code budget} missing wall, floor and ceiling blocks of one room or tunnel.
+     *
+     * @param element a room id, or -(tunnel id + 1)
+     * @param built   the built elements, in the same coding
+     * @return how many blocks were placed
+     */
+    public static int repair(ServerLevel level, HivePlan plan, int tier, int element, Set<Integer> built, int budget) {
+        List<long[]> targets = new ArrayList<>(); // {pos, isFloor}
+        Set<Long> keepOpen = new HashSet<>();
+        if (element >= 0) {
+            PlannedRoom room = plan.rooms.get(element);
+            RoomShape shape = HiveGeometry.roomShape(room, tier);
+            keepOpen.addAll(shape.interior);
+            for (PlannedTunnel t : plan.tunnels) {
+                if ((t.roomA == element || t.roomB == element) && built.contains(-(t.id + 1)))
+                    keepOpen.addAll(tunnelShape(plan, t, tier).tube);
+            }
+            LinkedHashSet<Long> inner = HiveGeometry.shell(shape.interior);
+            LinkedHashSet<Long> both = new LinkedHashSet<>(shape.interior);
+            both.addAll(inner);
+            for (long p : inner) targets.add(new long[]{p, shape.isInterior(HiveGeometry.x(p), HiveGeometry.y(p) + 1, HiveGeometry.z(p)) ? 1 : 0});
+            for (long p : HiveGeometry.shell(both)) targets.add(new long[]{p, 0});
+        } else {
+            PlannedTunnel t = plan.tunnels.get(-element - 1);
+            TunnelShape shape = tunnelShape(plan, t, tier);
+            keepOpen.addAll(shape.tube);
+            keepOpen.addAll(HiveGeometry.roomShape(plan.rooms.get(t.roomA), tier).interior);
+            if (t.roomB >= 0) keepOpen.addAll(HiveGeometry.roomShape(plan.rooms.get(t.roomB), tier).interior);
+            for (PlannedTunnel o : plan.tunnels) {
+                if (o != t && built.contains(-(o.id + 1)) && o.box.intersects(t.box)) keepOpen.addAll(tunnelShape(plan, o, tier).tube);
+            }
+            int mouth = t.moundRadius + 3;
+            for (long p : HiveGeometry.shell(shape.tube)) {
+                int x = HiveGeometry.x(p), y = HiveGeometry.y(p), z = HiveGeometry.z(p);
+                // The mouth of an entrance stays open to the surface.
+                if (t.entrance && Math.abs(x - t.doorB.x()) <= mouth && Math.abs(z - t.doorB.z()) <= mouth && y >= t.doorB.y() - 1) continue;
+                targets.add(new long[]{p, shape.tube.contains(HiveGeometry.pack(x, y + 1, z)) ? 1 : 0});
+            }
+        }
+
+        BlockState floor = ModBlocks.HIVE_RESIN.get().defaultBlockState();
+        BlockState wall = ModBlocks.HARDENED_RESIN.get().defaultBlockState();
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        int placed = 0;
+        for (long[] target : targets) {
+            if (placed >= budget) break;
+            long p = target[0];
+            if (keepOpen.contains(p)) continue;
+            cursor.set(HiveGeometry.x(p), HiveGeometry.y(p), HiveGeometry.z(p));
+            if (!level.isLoaded(cursor)) continue;
+            BlockState current = level.getBlockState(cursor);
+            if (!needsPatch(current)) continue;
+            if (!level.getEntitiesOfClass(LivingEntity.class, new AABB(cursor)).isEmpty()) continue;
+            level.setBlock(cursor, target[1] == 1 ? floor : wall, Block.UPDATE_ALL);
+            placed++;
+        }
+        return placed;
+    }
+
+    /** Open space, plants, snow, fluids and the like: anything a wall could stand in. Player-placed solid blocks stay. */
+    private static boolean needsPatch(BlockState state) {
+        if (state.is(ModTags.HIVE_BLOCKS)) return false;
+        return state.isAir() || state.canBeReplaced() || !state.getFluidState().isEmpty();
+    }
+
+    // ------------------------------------------------------------------ doors
+
+    /** Doors a hive of this tier puts up: {tunnel, which end (0 = A, 1 = B)}. */
+    public static List<int[]> doorSites(HivePlan plan, int tier, Set<Integer> built) {
+        List<int[]> sites = new ArrayList<>();
+        if (tier < 2) return sites;
+        for (PlannedTunnel t : plan.tunnels) {
+            if (!built.contains(-(t.id + 1))) continue;
+            if (t.entrance) {
+                sites.add(new int[]{t.id, 0});
+                continue;
+            }
+            if (tier >= 4) {
+                sites.add(new int[]{t.id, 0});
+                sites.add(new int[]{t.id, 1});
+            } else if (tier >= 3) {
+                boolean aKey = isKeyRoom(plan.rooms.get(t.roomA)), bKey = isKeyRoom(plan.rooms.get(t.roomB));
+                if (aKey) sites.add(new int[]{t.id, 0});
+                if (bKey) sites.add(new int[]{t.id, 1});
+            }
+        }
+        return sites;
+    }
+
+    private static boolean isKeyRoom(PlannedRoom room) {
+        return room.type == RoomType.QUEEN_CHAMBER || room.type == RoomType.SCAVENGER_STASH;
+    }
+
+    /** The tunnel blocks in the plane of a door: the opening where the tunnel leaves the room's box. */
+    public static List<BlockPos> doorBlocks(HivePlan plan, int tier, int tunnelId, int end) {
+        PlannedTunnel t = plan.tunnels.get(tunnelId);
+        Door d = end == 0 ? t.doorA : t.doorB;
+        List<BlockPos> out = new ArrayList<>();
+        for (long p : tunnelShape(plan, t, tier).tube) {
+            int x = HiveGeometry.x(p), y = HiveGeometry.y(p), z = HiveGeometry.z(p);
+            boolean inPlane = d.nx() != 0 ? x == d.x() && Math.abs(z - d.z()) <= t.width : z == d.z() && Math.abs(x - d.x()) <= t.width;
+            if (inPlane && y >= d.y() - 1 && y <= d.y() + t.height + 1) out.add(new BlockPos(x, y, z));
+        }
+        return out;
+    }
+
+    /**
+     * Closes every door of the hive: fills its openings with closed doors and closes open ones.
+     *
+     * @return true if every door block is in place (none was blocked by a mob or player standing in it)
+     */
+    public static boolean closeDoors(ServerLevel level, HivePlan plan, int tier, Set<Integer> built) {
+        BlockState closed = ModBlocks.HIVE_DOOR.get().defaultBlockState();
+        boolean complete = true;
+        for (int[] site : doorSites(plan, tier, built)) {
+            for (BlockPos pos : doorBlocks(plan, tier, site[0], site[1])) {
+                if (!level.isLoaded(pos)) {
+                    complete = false;
+                    continue;
+                }
+                BlockState current = level.getBlockState(pos);
+                boolean openDoor = current.getBlock() instanceof HiveDoorBlock && current.getValue(HiveDoorBlock.OPEN);
+                if (!openDoor && !(current.isAir() || current.canBeReplaced())) continue;
+                if (!level.getEntitiesOfClass(LivingEntity.class, new AABB(pos), e -> !HiveDoorBlock.isHiveMember(e)).isEmpty()) {
+                    complete = false;
+                    continue;
+                }
+                level.setBlock(pos, closed, Block.UPDATE_ALL);
+            }
+        }
+        return complete;
+    }
+}
