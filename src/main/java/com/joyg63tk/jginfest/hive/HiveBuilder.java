@@ -1,6 +1,7 @@
 package com.joyg63tk.jginfest.hive;
 
 import com.joyg63tk.jginfest.InfestationConfig;
+import com.joyg63tk.jginfest.block.GlowcapBlock;
 import com.joyg63tk.jginfest.block.ResinCocoonBlock;
 import com.joyg63tk.jginfest.block.entity.ResinCocoonBlockEntity;
 import com.joyg63tk.jginfest.hive.plan.Door;
@@ -55,7 +56,7 @@ public final class HiveBuilder {
     private final BlockState resin = ModBlocks.HIVE_RESIN.get().defaultBlockState();
     private final BlockState hardened = ModBlocks.HARDENED_RESIN.get().defaultBlockState();
     private final BlockState chitin = ModBlocks.CHITIN_PLATING.get().defaultBlockState();
-    private final BlockState lumen = ModBlocks.LUMEN_POD.get().defaultBlockState();
+    private final BlockState glowcap = ModBlocks.GLOWCAP.get().defaultBlockState();
     private final BlockState egg = ModBlocks.HIVE_EGG.get().defaultBlockState();
     private final BlockState web = Blocks.COBWEB.defaultBlockState();
 
@@ -87,6 +88,15 @@ public final class HiveBuilder {
         set(HiveGeometry.x(packed), HiveGeometry.y(packed), HiveGeometry.z(packed), state);
     }
 
+    private BlockState glowcap(Direction facing) {
+        return glowcap.setValue(GlowcapBlock.FACING, facing);
+    }
+
+    /** Grows a glowcap out of the side {@code facing} of the solid block at x, y, z, into the open space there. */
+    private void glowcapOn(int x, int y, int z, Direction facing) {
+        set(x + facing.getStepX(), y + facing.getStepY(), z + facing.getStepZ(), glowcap(facing));
+    }
+
     private BlockState get(int x, int y, int z) {
         return level.getBlockState(cursor.set(x, y, z));
     }
@@ -106,16 +116,31 @@ public final class HiveBuilder {
         BlockState outerState = tier >= 3 ? chitin : hardened;
         for (long p : outer) set(p, outerState);
         RoomTheme theme = RoomTheme.of(room.type, tier);
+        List<long[]> lights = new ArrayList<>();
         for (long p : inner) {
             int x = HiveGeometry.x(p), y = HiveGeometry.y(p), z = HiveGeometry.z(p);
             double h = HiveGeometry.hash01(seed, x, y, z);
             double pick = HiveGeometry.hash01(seed ^ 0x9E3779B97F4A7C15L, x, y, z);
             BlockState state;
             if (shape.isInterior(x, y + 1, z)) state = h < 0.12 ? resin : themeFloor(theme, pick);   // floor
-            else if (shape.isInterior(x, y - 1, z)) state = h < 0.02 ? lumen : (h < 0.1 ? hardened : themeCeiling(theme, pick)); // ceiling
-            else state = h < 0.2 ? resin : (h < 0.22 ? lumen : (h < 0.32 ? hardened : themeWall(theme, pick))); // wall
+            else if (shape.isInterior(x, y - 1, z)) {                                                // ceiling
+                state = h < 0.1 ? hardened : themeCeiling(theme, pick);
+                if (h < 0.02) lights.add(new long[]{p, Direction.DOWN.ordinal()});
+            } else {                                                                                  // wall
+                state = h < 0.2 ? resin : (h < 0.32 ? hardened : themeWall(theme, pick));
+                if (h >= 0.2 && h < 0.22) {
+                    for (Direction dir : Direction.Plane.HORIZONTAL) {
+                        if (shape.isInterior(x + dir.getStepX(), y, z + dir.getStepZ())) {
+                            lights.add(new long[]{p, dir.ordinal()});
+                            break;
+                        }
+                    }
+                }
+            }
             set(p, state);
         }
+        for (long[] light : lights)
+            glowcapOn(HiveGeometry.x(light[0]), HiveGeometry.y(light[0]), HiveGeometry.z(light[0]), Direction.values()[(int) light[1]]);
 
         Decor d = new Decor(room, shape, theme);
         switch (room.type) {
@@ -257,7 +282,9 @@ public final class HiveBuilder {
         void ceilingLights(BlockState light, double chance, int salt) {
             for (int[] col : shape.columns) {
                 int top = floorY + col[2];
-                if (hash(col[0], top, col[1], salt) < chance) set(col[0], top, col[1], light);
+                if (hash(col[0], top, col[1], salt) >= chance) continue;
+                if (light.is(ModBlocks.GLOWCAP.get()) && !sturdy(col[0], top + 1, col[1], Direction.DOWN)) continue;
+                set(col[0], top, col[1], light);
             }
         }
 
@@ -336,10 +363,11 @@ public final class HiveBuilder {
                     int z = room.cz + (int) Math.round(Math.sin(a) * shape.rz * 0.62);
                     if (inLane(x, z)) continue;
                     pillar(x, z, accent);
-                    set(x, floorY + 2, z, lumen);
+                    for (Direction dir : Direction.Plane.HORIZONTAL)
+                        if (shape.isInterior(x + dir.getStepX(), floorY + 2, z + dir.getStepZ())) glowcapOn(x, floorY + 2, z, dir);
                 }
             }
-            ceilingLights(lumen, 0.03, 3);
+            ceilingLights(glowcap(Direction.DOWN), 0.03, 3);
         }
 
         void brood() {
@@ -417,12 +445,12 @@ public final class HiveBuilder {
                 if (h < 0.15 && sturdy(col[0], floorY - 1, col[1], Direction.UP)) set(col[0], floorY, col[1], web);
                 else if (h < 0.2) set(col[0], floorY, col[1], Blocks.BONE_BLOCK.defaultBlockState());
             }
-            ceilingLights(lumen, 0.04, 41);
+            ceilingLights(glowcap(Direction.DOWN), 0.04, 41);
         }
 
         void junction() {
             ceilingWebs(0.12);
-            ceilingLights(lumen, 0.05, 50);
+            ceilingLights(glowcap(Direction.DOWN), 0.05, 50);
             for (int[] col : free(0.6, 1.0))
                 if (hash(col[0], floorY, col[1], 51) < 0.1 && sturdy(col[0], floorY - 1, col[1], Direction.UP)) set(col[0], floorY, col[1], web);
         }
@@ -441,7 +469,7 @@ public final class HiveBuilder {
                 double q = q(col);
                 if (q > 0.5 && q < 0.58 && !inLane(col[0], col[1])) set(col[0], floorY, col[1], b(Blocks.WARPED_HYPHAE));
             }
-            ceilingLights(lumen, 0.05, 61);
+            ceilingLights(glowcap(Direction.DOWN), 0.05, 61);
         }
 
         void mineralStockpile() {
@@ -472,7 +500,7 @@ public final class HiveBuilder {
                 if (c == null) continue;
                 cocoon(c[0], c[1], false, be -> contents.forEach(st -> be.addItem(st.copy())));
             }
-            ceilingLights(lumen, 0.03, 70);
+            ceilingLights(glowcap(Direction.DOWN), 0.03, 70);
         }
 
         void scavengerStash() {
@@ -494,7 +522,7 @@ public final class HiveBuilder {
                 else if (h < 0.055) set(col[0], floorY, col[1], Blocks.SKELETON_SKULL.defaultBlockState());
             }
             ceilingWebs(0.07);
-            ceilingLights(lumen, 0.03, 81);
+            ceilingLights(glowcap(Direction.DOWN), 0.03, 81);
         }
 
         // -------------------------------------------------------------- Nether theme dressing
@@ -507,6 +535,11 @@ public final class HiveBuilder {
 
         /** Vegetation, vines and features of the room's Nether biome, added after the room type's own decoration. */
         void themeDecor() {
+            for (int[] col : shape.columns) {
+                if (hash(col[0], floorY, col[1], 99) < 0.012 && get(col[0], floorY, col[1]).isAir()
+                        && sturdy(col[0], floorY - 1, col[1], Direction.UP))
+                    set(col[0], floorY, col[1], glowcap(Direction.UP));
+            }
             switch (theme) {
                 case CRIMSON_FOREST -> {
                     for (int[] col : shape.columns) {
@@ -723,22 +756,33 @@ public final class HiveBuilder {
         if (t.entrance) buildEntranceSurface(t, shape);
 
         for (long p : shape.tube) set(p, air);
+        List<long[]> tunnelLights = new ArrayList<>();
         for (long p : HiveGeometry.shell(shape.tube)) {
             int x = HiveGeometry.x(p), y = HiveGeometry.y(p), z = HiveGeometry.z(p);
             if (!canSet(x, y, z)) continue;
             BlockState current = get(x, y, z);
             // Leave open space alone: room interiors, natural caves and the open sky at an entrance.
             if (current.isAir() || current.is(Blocks.COBWEB) || current.is(ModBlocks.HIVE_EGG.get())
-                    || current.is(ModBlocks.RESIN_COCOON.get())) continue;
+                    || current.is(ModBlocks.RESIN_COCOON.get()) || current.is(ModBlocks.GLOWCAP.get())) continue;
             if (shape.tube.contains(HiveGeometry.pack(x, y + 1, z))) set(x, y, z, resin);
-            else if (shape.tube.contains(HiveGeometry.pack(x, y - 1, z)) && HiveGeometry.hash01(t.seed, x, y, z) < 0.04) set(x, y, z, lumen);
             else {
                 double h = HiveGeometry.hash01(t.seed, x, y, z);
-                if (h < 0.015) set(x, y, z, lumen);
-                else if (tier >= 4 && h < 0.3) set(x, y, z, h < 0.17 ? b(Blocks.NETHER_BRICKS) : b(Blocks.POLISHED_BLACKSTONE_BRICKS));
+                boolean ceiling = shape.tube.contains(HiveGeometry.pack(x, y - 1, z));
+                if (ceiling && h < 0.04) tunnelLights.add(new long[]{p, Direction.DOWN.ordinal()});
+                else if (h < 0.015) {
+                    for (Direction dir : Direction.Plane.HORIZONTAL) {
+                        if (shape.tube.contains(HiveGeometry.pack(x + dir.getStepX(), y, z + dir.getStepZ()))) {
+                            tunnelLights.add(new long[]{p, dir.ordinal()});
+                            break;
+                        }
+                    }
+                }
+                if (tier >= 4 && h < 0.3) set(x, y, z, h < 0.17 ? b(Blocks.NETHER_BRICKS) : b(Blocks.POLISHED_BLACKSTONE_BRICKS));
                 else set(x, y, z, hardened);
             }
         }
+        for (long[] light : tunnelLights)
+            glowcapOn(HiveGeometry.x(light[0]), HiveGeometry.y(light[0]), HiveGeometry.z(light[0]), Direction.values()[(int) light[1]]);
 
         // Cobwebs sit on solid floor or hang from a solid ceiling, never in open air (such as where an
         // entrance comes out of the ground).

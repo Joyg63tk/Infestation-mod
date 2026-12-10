@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "facing=up": { "model": "jginfest:block/glowcap" },
+    "facing=down": { "model": "jginfest:block/glowcap", "x": 180 },
+    "facing=north": { "model": "jginfest:block/glowcap", "x": 90 },
+    "facing=south": { "model": "jginfest:block/glowcap", "x": 90, "y": 180 },
+    "facing=west": { "model": "jginfest:block/glowcap", "x": 90, "y": 270 },
+    "facing=east": { "model": "jginfest:block/glowcap", "x": 90, "y": 90 }
+  }
+}

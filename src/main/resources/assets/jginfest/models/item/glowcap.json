@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "jginfest:block/glowcap",
+    "layer1": "jginfest:block/glowcap_glow"
+  }
+}
