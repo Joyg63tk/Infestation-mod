@@ -52,15 +52,15 @@ public final class InfestationConfig {
 
     public static final ModConfigSpec.ConfigValue<List<? extends Integer>> ROOM_COUNT_MIN = BUILDER
             .comment("Minimum rooms per tier (Burrow, Nest, Hive, Fortress), queen chamber included, before the multiplier.")
-            .defineList("roomCountMin", List.of(3, 8, 15, 25), () -> 3, o -> o instanceof Integer i && i >= 1);
+            .defineList("roomCountMin", List.of(8, 15, 25, 35), () -> 8, o -> o instanceof Integer i && i >= 1);
 
     public static final ModConfigSpec.ConfigValue<List<? extends Integer>> ROOM_COUNT_MAX = BUILDER
             .comment("Maximum rooms per tier, queen chamber included, before the multiplier.")
-            .defineList("roomCountMax", List.of(5, 12, 22, 35), () -> 5, o -> o instanceof Integer i && i >= 1);
+            .defineList("roomCountMax", List.of(12, 22, 35, 45), () -> 12, o -> o instanceof Integer i && i >= 1);
 
     public static final ModConfigSpec.ConfigValue<List<? extends Integer>> REACH = BUILDER
             .comment("How far room centres may be from the core, per tier, in blocks, before the multiplier.")
-            .defineList("reach", List.of(32, 56, 80, 112), () -> 32, o -> o instanceof Integer i && i >= 8);
+            .defineList("reach", List.of(56, 80, 112, 144), () -> 56, o -> o instanceof Integer i && i >= 8);
 
     public static final ModConfigSpec.DoubleValue TUNNEL_COBWEB_CHANCE = BUILDER
             .comment("Chance for each walkway block of a tunnel to hold a cobweb. Arthropods will walk through them",
