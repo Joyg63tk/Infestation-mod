@@ -67,6 +67,22 @@ public final class InfestationConfig {
                     "unhindered; players are slowed. Ceiling corners get twice this chance.")
             .defineInRange("tunnelCobwebChance", 0.05, 0.0, 1.0);
 
+    public static final ModConfigSpec.DoubleValue REPAIR_RATE = BUILDER
+            .comment("How fast a hive patches holes in its walls, floors and ceilings: 1 is normal, 0 turns repair off.",
+                    "At 1 a hive places 2, 3, 4 or 6 resin blocks a second at tiers 1 to 4. Repairs always use resin,",
+                    "never the ores or Nether blocks the hive was built with.")
+            .defineInRange("repairRate", 1.0, 0.0, 10.0);
+
+    public static final ModConfigSpec.BooleanValue CLOSE_DOORS = BUILDER
+            .comment("When a player breaks a hive block, hives of tier 2 and up seal their tunnels with hive doors:",
+                    "tier 2 the entrances, tier 3 also the tunnels into the queen chamber and scavenger stash,",
+                    "tier 4 both ends of every tunnel.")
+            .define("closeDoorsWhenAttacked", true);
+
+    public static final ModConfigSpec.DoubleValue PHEROMONE_GLAND_CHANCE = BUILDER
+            .comment("Chance that an arthropod killed by a player drops a pheromone gland.")
+            .defineInRange("pheromoneGlandChance", 0.03, 0.0, 1.0);
+
     static {
         BUILDER.comment("Mineral stockpile rooms. One list per tier; a room uses the list for the hive's current tier.",
                 "Entry format: id,weight,min,max  (weight, min and max are optional).",

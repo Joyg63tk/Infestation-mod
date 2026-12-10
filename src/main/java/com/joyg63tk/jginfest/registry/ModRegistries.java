@@ -36,6 +36,7 @@ public final class ModRegistries {
     public static void register(IEventBus modEventBus) {
         // Touch the content classes so their static entries are added before the registers are hooked up.
         ModBlocks.init();
+        ModItems.init();
         ModBlockEntities.init();
         ModStructures.init();
         ModCreativeTabs.init();

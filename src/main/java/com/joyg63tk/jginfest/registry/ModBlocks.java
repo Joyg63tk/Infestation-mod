@@ -1,6 +1,7 @@
 package com.joyg63tk.jginfest.registry;
 
 import com.joyg63tk.jginfest.block.HiveCoreBlock;
+import com.joyg63tk.jginfest.block.HiveDoorBlock;
 import com.joyg63tk.jginfest.block.HiveEggBlock;
 import com.joyg63tk.jginfest.block.ResinCocoonBlock;
 import net.minecraft.world.level.block.Block;
@@ -14,21 +15,32 @@ import java.util.List;
 
 /** Hive building blocks. None of them let vanilla mobs spawn on them: the hive is arthropod ground. */
 public final class ModBlocks {
+    /**
+     * Hardness of hive walls and doors. With the iron pickaxe they need (speed 6), a block takes
+     * 30 * hardness / 6 = 100 ticks, five seconds, to break.
+     */
+    public static final float WALL_HARDNESS = 20.0f;
+
     /** Territory ground. Covers hive floors and spreads around entrances. */
     public static final DeferredBlock<Block> HIVE_RESIN = ModRegistries.BLOCKS.register("hive_resin",
             () -> new Block(hive(MapColor.TERRACOTTA_BROWN).strength(1.0f, 3.0f).sound(SoundType.MUD)));
     /** Room and tunnel walls. */
     public static final DeferredBlock<Block> HARDENED_RESIN = ModRegistries.BLOCKS.register("hardened_resin",
-            () -> new Block(hive(MapColor.COLOR_BROWN).strength(2.5f, 6.0f).sound(SoundType.MUD_BRICKS)
+            () -> new Block(hive(MapColor.COLOR_BROWN).strength(WALL_HARDNESS, 600.0f).sound(SoundType.MUD_BRICKS)
                     .requiresCorrectToolForDrops()));
     /** Outer wall layer of tier 3 and 4 hives. */
     public static final DeferredBlock<Block> CHITIN_PLATING = ModRegistries.BLOCKS.register("chitin_plating",
-            () -> new Block(hive(MapColor.COLOR_BLACK).strength(5.0f, 12.0f).sound(SoundType.BONE_BLOCK)
+            () -> new Block(hive(MapColor.COLOR_BLACK).strength(WALL_HARDNESS, 600.0f).sound(SoundType.BONE_BLOCK)
                     .requiresCorrectToolForDrops()));
     /** Bioluminescent pod set into ceilings and walls. */
     public static final DeferredBlock<Block> LUMEN_POD = ModRegistries.BLOCKS.register("lumen_pod",
             () -> new Block(hive(MapColor.COLOR_CYAN).strength(0.6f).sound(SoundType.SHROOMLIGHT)
                     .lightLevel(state -> 13)));
+    /** Hive door: looks like hardened resin when closed, invisible and passable when open. */
+    public static final DeferredBlock<HiveDoorBlock> HIVE_DOOR = ModRegistries.BLOCKS.register("hive_door",
+            () -> new HiveDoorBlock(hive(MapColor.COLOR_BROWN).strength(WALL_HARDNESS, 600.0f).sound(SoundType.MUD_BRICKS)
+                    .requiresCorrectToolForDrops().isSuffocating((s, l, p) -> !s.getValue(HiveDoorBlock.OPEN))
+                    .isViewBlocking((s, l, p) -> !s.getValue(HiveDoorBlock.OPEN)).pushReaction(PushReaction.BLOCK)));
     public static final DeferredBlock<HiveEggBlock> HIVE_EGG = ModRegistries.BLOCKS.register("hive_egg",
             () -> new HiveEggBlock(hive(MapColor.COLOR_LIGHT_GREEN).strength(0.3f).sound(SoundType.FROGSPAWN)
                     .lightLevel(state -> 4).noOcclusion().pushReaction(PushReaction.DESTROY)));
@@ -47,7 +59,7 @@ public final class ModBlocks {
                     .requiresCorrectToolForDrops().pushReaction(PushReaction.BLOCK)));
 
     static {
-        for (DeferredBlock<? extends Block> block : List.of(HIVE_RESIN, HARDENED_RESIN, CHITIN_PLATING, LUMEN_POD,
+        for (DeferredBlock<? extends Block> block : List.of(HIVE_RESIN, HARDENED_RESIN, CHITIN_PLATING, LUMEN_POD, HIVE_DOOR,
                 HIVE_EGG, RESIN_COCOON, HIVE_CORE, CORE_CARAPACE)) {
             ModRegistries.ITEMS.registerSimpleBlockItem(block);
         }

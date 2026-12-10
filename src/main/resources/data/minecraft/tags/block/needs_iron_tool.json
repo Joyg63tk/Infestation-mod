@@ -2,6 +2,8 @@
   "replace": false,
   "values": [
     "jginfest:chitin_plating",
-    "jginfest:hive_core"
+    "jginfest:hive_core",
+    "jginfest:hardened_resin",
+    "jginfest:hive_door"
   ]
 }
