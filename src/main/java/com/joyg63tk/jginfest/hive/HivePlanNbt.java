@@ -71,7 +71,7 @@ public final class HivePlanNbt {
         tag.putIntArray("DoorA", door(t.doorA));
         tag.putIntArray("DoorB", door(t.doorB));
         tag.putIntArray("Ctrl", new int[]{t.ctrlX, t.ctrlY, t.ctrlZ});
-        tag.putIntArray("Shape", new int[]{t.width, t.height, t.entrance ? 1 : 0, t.moundRadius, t.resinRadius, t.shaft ? 1 : 0});
+        tag.putIntArray("Shape", new int[]{t.width, t.height, t.entrance ? 1 : 0, t.moundRadius, t.resinRadius, t.switchback ? 1 : 0});
         tag.putIntArray("Box", t.box.toArray());
         return tag;
     }

@@ -147,11 +147,18 @@ public final class HiveGeometry {
     public static List<double[]> mainPath(PlannedTunnel t) {
         List<double[]> pts = new ArrayList<>();
         Door a = t.doorA, b = t.doorB;
-        if (t.shaft) {
-            double wx = t.ctrlX + 0.5, wz = t.ctrlZ + 0.5;
-            line(pts, a.x() + 0.5, a.y(), a.z() + 0.5, wx, a.y(), wz);
-            line(pts, wx, a.y(), wz, wx, b.y(), wz);
-            line(pts, wx, b.y(), wz, b.x() + 0.5, b.y(), b.z() + 0.5);
+        if (t.switchback) {
+            // Stub out of door A, ramp to the landing, flat landing, ramp back, stub into door B.
+            boolean alongX = a.nx() != 0;
+            double ax = a.x() + 0.5, az = a.z() + 0.5, bx = b.x() + 0.5, bz = b.z() + 0.5;
+            double sax = ax + a.nx() * 2, saz = az + a.nz() * 2, sbx = bx + b.nx() * 2, sbz = bz + b.nz() * 2;
+            double l1x = alongX ? t.ctrlX + 0.5 : ax, l1z = alongX ? az : t.ctrlZ + 0.5;
+            double l2x = alongX ? t.ctrlX + 0.5 : bx, l2z = alongX ? bz : t.ctrlZ + 0.5;
+            line(pts, ax, a.y(), az, sax, a.y(), saz);
+            line(pts, sax, a.y(), saz, l1x, t.ctrlY, l1z);
+            line(pts, l1x, t.ctrlY, l1z, l2x, t.ctrlY, l2z);
+            line(pts, l2x, t.ctrlY, l2z, sbx, b.y(), sbz);
+            line(pts, sbx, b.y(), sbz, bx, b.y(), bz);
             return pts;
         }
         double ax = a.x() + 0.5, ay = a.y(), az = a.z() + 0.5;
@@ -206,59 +213,7 @@ public final class HiveGeometry {
         for (double[] p : corridorA) addSample(shape, p, false, t);
         for (double[] p : mainPath(t)) addSample(shape, p, true, t);
         for (double[] p : corridorB) addSample(shape, p, t.entrance, t);
-        if (t.shaft) addShaftWell(shape, t);
         return shape;
-    }
-
-    /** Radius of a shaft's well. */
-    public static final double SHAFT_RADIUS = 3.5;
-
-    /**
-     * Carves the round well of a shaft and leaves a spiral stair standing against its wall: a ledge ring just
-     * under the upper door, then one step down every 45 degrees. The open middle is a drop straight down.
-     */
-    private static void addShaftWell(TunnelShape shape, PlannedTunnel t) {
-        double wx = t.ctrlX + 0.5, wz = t.ctrlZ + 0.5, r = SHAFT_RADIUS;
-        Door upper = t.doorA.y() >= t.doorB.y() ? t.doorA : t.doorB;
-        int top = Math.max(t.doorA.y(), t.doorB.y()), bottom = Math.min(t.doorA.y(), t.doorB.y());
-        int x0 = (int) Math.floor(wx - r), x1 = (int) Math.floor(wx + r);
-        int z0 = (int) Math.floor(wz - r), z1 = (int) Math.floor(wz + r);
-        for (int y = bottom; y < top + t.height; y++) {
-            for (int x = x0; x <= x1; x++) {
-                for (int z = z0; z <= z1; z++) {
-                    double dx = x + 0.5 - wx, dz = z + 0.5 - wz;
-                    if (dx * dx + dz * dz > r * r) continue;
-                    long key = pack(x, y, z);
-                    shape.tube.add(key);
-                    shape.mainPart.add(key);
-                }
-            }
-        }
-        // The stair starts under the upper door, which sits back along the door's normal from the well.
-        double start = Math.atan2(-upper.nz(), -upper.nx());
-        double inner = r - 1.9;
-        for (int y = bottom; y <= top - 1; y++) {
-            int k = (top - 1) - y;
-            double from = start + k * Math.PI / 4;
-            for (int x = x0; x <= x1; x++) {
-                for (int z = z0; z <= z1; z++) {
-                    double dx = x + 0.5 - wx, dz = z + 0.5 - wz;
-                    double d = Math.sqrt(dx * dx + dz * dz);
-                    if (d > r || d < inner) continue;
-                    boolean solid = k == 0; // full ledge ring under the upper door
-                    if (!solid) {
-                        double diff = Math.atan2(dz, dx) - from;
-                        diff = ((diff % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-                        solid = diff < Math.PI / 3;
-                    }
-                    if (solid) {
-                        long key = pack(x, y, z);
-                        shape.tube.remove(key);
-                        shape.mainPart.remove(key);
-                    }
-                }
-            }
-        }
     }
 
     private static void addSample(TunnelShape shape, double[] p, boolean main, PlannedTunnel t) {

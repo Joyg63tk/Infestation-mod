@@ -129,14 +129,14 @@ public final class HivePlanner {
         int innerW = type.widthAt(tier) + jitterSize();
         int innerD = type.widthAt(tier) + jitterSize();
         int innerH = type.heightAt(tier);
-        double shaftChance = tier == 1 ? 0.2 : 0.35;
+        double switchbackChance = tier == 1 ? 0.2 : 0.35;
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
             PlannedRoom parent = pickParent(tier);
             if (parent == null) return false;
             int face = rnd.nextInt(4);
             if (parent.usedFaces[face]) continue;
-            boolean placed = rnd.nextDouble() < shaftChance
-                    ? tryShaft(parent, face, type, tier, reach, innerW, innerH, innerD)
+            boolean placed = rnd.nextDouble() < switchbackChance
+                    ? trySwitchback(parent, face, type, tier, reach, innerW, innerH, innerD)
                     : tryTunnel(parent, face, type, tier, reach, innerW, innerH, innerD);
             if (placed) return true;
         }
@@ -153,7 +153,9 @@ public final class HivePlanner {
         int dy = rnd.nextInt(15) - 5;
         if (parent.floorY + dy > plan.originY + MAX_ABOVE_CORE) dy = -Math.abs(dy);
         if (parent.floorY + dy < plan.originY - MAX_BELOW_CORE) dy = Math.abs(dy);
-        dy = Math.max(-length / 2, Math.min(length / 2, dy));
+        // The stubs at each end are flat, so only the middle of the tunnel climbs: keep it under 1 block per step.
+        int maxRise = (int) Math.floor((length - 4) * SWITCHBACK_SLOPE);
+        dy = Math.max(-maxRise, Math.min(maxRise, dy));
         int cdx = doorP.x() + n[0] * length + (n[0] == 0 ? lateral : 0);
         int cdz = doorP.z() + n[1] * length + (n[1] == 0 ? lateral : 0);
         int floorY = doorP.y() + dy;
@@ -179,21 +181,25 @@ public final class HivePlanner {
         return true;
     }
 
+    /** Steepest slope of a switchback ramp: rise per block. Stays under 1 so every step is one block high. */
+    private static final double SWITCHBACK_SLOPE = 0.6;
+
     /**
-     * A room on another floor, joined by a vertical shaft just outside the parent's face. The new room's door
-     * faces the same way as the parent's, so it sits under (or over) the parent.
+     * A room on another floor, joined by a switchback: two diagonal ramps with a landing between them, in front
+     * of the parent's face. The new room's door faces the same way as the parent's and sits beside it, so the
+     * new room ends up under (or over) the parent.
      */
-    private boolean tryShaft(PlannedRoom parent, int face, RoomType type, int tier, int reach,
-                             int innerW, int innerH, int innerD) {
+    private boolean trySwitchback(PlannedRoom parent, int face, RoomType type, int tier, int reach,
+                                  int innerW, int innerH, int innerD) {
         int[] n = PlannedRoom.faceNormal(face);
         Door doorP = doorOn(parent, face, rnd.nextInt(3) - 1);
-        int out = 6;
-        int wellX = doorP.x() + n[0] * out, wellZ = doorP.z() + n[1] * out;
+        int width = tier >= 3 && rnd.nextInt(3) > 0 ? 7 : 5;
+        int height = width == 7 ? 6 : 5;
         boolean down = rnd.nextInt(5) < 2;
         int boxH = innerH + 2 * RoomType.SHELL;
         int floorY = 0;
         if (down) {
-            int childTop = parent.box.minY() - GAP - 1 - rnd.nextInt(6);
+            int childTop = parent.box.minY() - GAP - 1 - rnd.nextInt(5);
             floorY = childTop - boxH + 1 + RoomType.SHELL;
             if (floorY < plan.originY - MAX_BELOW_CORE) down = false;
         }
@@ -202,10 +208,14 @@ public final class HivePlanner {
             if (floorY > plan.originY + MAX_ABOVE_CORE) return false;
         }
         if (floorY < settings.minY()) return false;
-        // The new room's door is back under the parent, `out` blocks from the well, shifted sideways a little.
-        int lateral = rnd.nextInt(7) - 3;
-        int cdx = wellX - n[0] * out + (n[0] == 0 ? lateral : 0);
-        int cdz = wellZ - n[1] * out + (n[1] == 0 ? lateral : 0);
+        // The two ramps run side by side, so the new door is offset sideways by more than a tunnel's width.
+        int side = (rnd.nextBoolean() ? 1 : -1) * (width + 3 + rnd.nextInt(3));
+        int cdx = doorP.x() + (n[0] == 0 ? side : 0);
+        int cdz = doorP.z() + (n[1] == 0 ? side : 0);
+        int landingY = (doorP.y() + floorY) / 2;
+        int rampLength = (int) Math.ceil(Math.abs(landingY - doorP.y()) / SWITCHBACK_SLOPE) + 3 + rnd.nextInt(3);
+        int ctrlX = (doorP.x() + cdx) / 2 + n[0] * rampLength;
+        int ctrlZ = (doorP.z() + cdz) / 2 + n[1] * rampLength;
         int shift = rnd.nextInt(5) - 2;
         int halfW = (innerW - 1) / 2 + RoomType.SHELL, halfD = (innerD - 1) / 2 + RoomType.SHELL;
         int cx, cz;
@@ -221,16 +231,14 @@ public final class HivePlanner {
                 innerW, innerH, innerD);
         if (!fits(child.box, -1, -1) || crossesTunnel(child.box) || !underground(child)) return false;
         Door doorC = new Door(cdx, floorY, cdz, n[0], n[1]);
-        int width = 5, height = 5;
-        int m = (int) Math.ceil(HiveGeometry.SHAFT_RADIUS) + 2;
-        Box box = pathBox(doorP, doorC, wellX, floorY, wellZ, width, height)
-                .encapsulate(new Box(wellX - m, Math.min(floorY, doorP.y()) - 2, wellZ - m,
-                        wellX + m, Math.max(floorY, doorP.y()) + height + 1, wellZ + m))
+        int m = width / 2 + 2;
+        Box box = pathBox(doorP, doorC, ctrlX, landingY, ctrlZ, width, height)
+                .encapsulate(new Box(ctrlX - m, landingY - 2, ctrlZ - m, ctrlX + m, landingY + height + 1, ctrlZ + m))
                 .encapsulate(corridorBox(parent, doorP, width, height)).encapsulate(corridorBox(child, doorC, width, height));
-        PlannedTunnel shaft = new PlannedTunnel(plan.tunnels.size(), tier, rnd.nextLong(), parent.id, child.id,
-                doorP, doorC, wellX, (floorY + doorP.y()) / 2, wellZ, width, height, false, true, 0, 0, box);
-        if (!tunnelClear(shaft, parent.id, child.id, child.box)) return false;
-        commit(parent, face, doorP, child, face, doorC, shaft);
+        PlannedTunnel ramp = new PlannedTunnel(plan.tunnels.size(), tier, rnd.nextLong(), parent.id, child.id,
+                doorP, doorC, ctrlX, landingY, ctrlZ, width, height, false, true, 0, 0, box);
+        if (!tunnelClear(ramp, parent.id, child.id, child.box)) return false;
+        commit(parent, face, doorP, child, face, doorC, ramp);
         return true;
     }
 
@@ -307,7 +315,7 @@ public final class HivePlanner {
         Box grown = box.inflate(1);
         for (PlannedTunnel t : plan.tunnels) {
             if (!t.box.intersects(grown)) continue;
-            int r = t.shaft ? (int) Math.ceil(HiveGeometry.SHAFT_RADIUS) + 1 : t.width / 2 + 1;
+            int r = t.width / 2 + 1;
             for (double[] p : HiveGeometry.mainPath(t)) {
                 int x = (int) Math.floor(p[0]), y = (int) Math.round(p[1]), z = (int) Math.floor(p[2]);
                 if (grown.intersects(new Box(x - r, y - 1, z - r, x + r, y + t.height, z + r))) return true;
@@ -327,7 +335,7 @@ public final class HivePlanner {
 
     /** True when the tunnel's path stays out of every room except the two it joins. */
     private boolean tunnelClear(PlannedTunnel t, int roomA, int roomB, Box extraRoom) {
-        int r = t.shaft ? (int) Math.ceil(HiveGeometry.SHAFT_RADIUS) + 1 : t.width / 2 + 1;
+        int r = t.width / 2 + 1;
         for (double[] p : HiveGeometry.mainPath(t)) {
             int x = (int) Math.floor(p[0]), y = (int) Math.round(p[1]), z = (int) Math.floor(p[2]);
             Box probe = new Box(x - r, y - 1, z - r, x + r, y + t.height, z + r);

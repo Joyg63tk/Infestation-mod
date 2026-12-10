@@ -8,7 +8,7 @@ import java.util.Map;
 
 /**
  * Dev tool: renders a hive plan at each tier, without starting Minecraft. The top row is the view from
- * above; the bottom row is a side view (x across, height up), so stacked floors and shafts show.
+ * above; the bottom row is a side view (x across, height up), so stacked floors and switchback ramps show.
  * Usage (from the repo root):
  *   javac -d build/preview src/main/java/com/joyg63tk/jginfest/hive/plan/*.java tools/plan-preview/HivePlanPreview.java
  *   java -cp build/preview HivePlanPreview [seed] [multiplier] [out.png]
@@ -76,7 +76,7 @@ public class HivePlanPreview {
                 int da = HiveGeometry.corridorDepth(plan.rooms.get(t.roomA), t.doorA, tier);
                 int db = t.roomB >= 0 ? HiveGeometry.corridorDepth(plan.rooms.get(t.roomB), t.doorB, tier) : 0;
                 HiveGeometry.TunnelShape s = HiveGeometry.tunnelShape(t, da, db);
-                g.setColor(t.entrance ? new Color(0xD0A060) : t.shaft ? new Color(0xC070C0) : new Color(0x907050));
+                g.setColor(t.entrance ? new Color(0xD0A060) : t.switchback ? new Color(0xC070C0) : new Color(0x907050));
                 for (long p : s.tube) {
                     int x = HiveGeometry.x(p), y = HiveGeometry.y(p), z = HiveGeometry.z(p);
                     g.fillRect(ox + (x + span) * scale, oy + (z + span) * scale, scale, scale);
@@ -91,9 +91,9 @@ public class HivePlanPreview {
                 for (long p : s.interior) g.fillRect(ox + (HiveGeometry.x(p) + span) * scale, sy + (maxY - HiveGeometry.y(p)) * scale, scale, scale);
             }
             g.setColor(Color.WHITE);
-            int shafts = 0;
-            for (PlannedTunnel t : plan.tunnels) if (t.shaft && t.tier <= tier) shafts++;
-            g.drawString("Tier " + tier + " " + names[tier - 1] + ": " + plan.roomCount(tier) + " rooms, " + shafts + " shafts", ox + 4, 18);
+            int ramps = 0;
+            for (PlannedTunnel t : plan.tunnels) if (t.switchback && t.tier <= tier) ramps++;
+            g.drawString("Tier " + tier + " " + names[tier - 1] + ": " + plan.roomCount(tier) + " rooms, " + ramps + " switchbacks", ox + 4, 18);
             g.drawString("from above", ox + 4, oy + 14);
             g.drawString("side view", ox + 4, sy + 14);
         }
