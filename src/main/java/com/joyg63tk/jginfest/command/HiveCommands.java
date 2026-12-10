@@ -1,6 +1,9 @@
 package com.joyg63tk.jginfest.command;
 
 import com.joyg63tk.jginfest.block.entity.HiveCoreBlockEntity;
+import com.joyg63tk.jginfest.hive.HiveAwake;
+import com.joyg63tk.jginfest.hive.HiveRegistry;
+import com.joyg63tk.jginfest.hive.HiveSimulation;
 import com.joyg63tk.jginfest.hive.plan.HivePlan;
 import com.joyg63tk.jginfest.hive.plan.HivePlanner;
 import com.joyg63tk.jginfest.hive.plan.PlannerSettings;
@@ -24,7 +27,9 @@ import org.jetbrains.annotations.Nullable;
  * <ul>
  *   <li>/jginfest hive spawn &lt;tier&gt; : plans and builds a hive under you</li>
  *   <li>/jginfest hive grow : raises the nearest hive one tier (stand-in until growth is driven by mobs)</li>
- *   <li>/jginfest hive info : tier and build queue of the nearest hive</li>
+ *   <li>/jginfest hive info : tier, build queue and simulation state of the nearest hive</li>
+ *   <li>/jginfest hive discover : marks the nearest hive discovered, so it starts growing</li>
+ *   <li>/jginfest hive simulate &lt;days&gt; : runs that many in-game days of hive time at once</li>
  * </ul>
  * Use /locate structure jginfest:hive to find naturally generated hives.
  */
@@ -40,7 +45,11 @@ public final class HiveCommands {
                                 .then(Commands.argument("tier", IntegerArgumentType.integer(1, 4))
                                         .executes(ctx -> spawn(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "tier")))))
                         .then(Commands.literal("grow").executes(ctx -> grow(ctx.getSource())))
-                        .then(Commands.literal("info").executes(ctx -> info(ctx.getSource())))));
+                        .then(Commands.literal("info").executes(ctx -> info(ctx.getSource())))
+                        .then(Commands.literal("discover").executes(ctx -> discover(ctx.getSource())))
+                        .then(Commands.literal("simulate")
+                                .then(Commands.argument("days", IntegerArgumentType.integer(1, 100))
+                                        .executes(ctx -> simulate(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "days")))))));
     }
 
     private static int spawn(CommandSourceStack source, int tier) {
@@ -94,8 +103,37 @@ public final class HiveCommands {
         HivePlan plan = core.plan();
         BlockPos p = core.getBlockPos();
         String planned = plan == null ? "no plan" : plan.roomCount(4) + " rooms planned up to tier 4";
+        HiveRegistry registry = HiveRegistry.get(source.getLevel());
+        HiveRegistry.Record r = registry.ensure(p, core.tier());
+        String sim = (r.discovered ? "discovered" : "undiscovered (dormant)")
+                + (HiveAwake.isAwake(source.getLevel(), p) ? ", awake" : ", asleep")
+                + ", growth " + String.format("%.1f", r.growth / 24000.0) + " days"
+                + ", " + r.attackers.size() + " attackers remembered";
         source.sendSuccess(() -> Component.literal("Hive core at " + p.getX() + " " + p.getY() + " " + p.getZ()
-                + ": tier " + core.tier() + ", " + planned + ", " + core.queued() + " parts queued."), false);
+                + ": tier " + core.tier() + ", " + planned + ", " + core.queued() + " parts queued; " + sim
+                + ". " + registry.hives().size() + " hives and " + registry.spreadSites().size()
+                + " spread sites in this dimension."), false);
+        return 1;
+    }
+
+    private static int discover(CommandSourceStack source) {
+        HiveCoreBlockEntity core = nearestCore(source);
+        if (core == null) {
+            source.sendFailure(Component.literal("No hive core within " + SEARCH_CHUNKS + " chunks."));
+            return 0;
+        }
+        HiveRegistry registry = HiveRegistry.get(source.getLevel());
+        registry.ensure(core.getBlockPos(), core.tier()).discovered = true;
+        registry.setDirty();
+        source.sendSuccess(() -> Component.literal("The hive is discovered and will now grow."), true);
+        return 1;
+    }
+
+    private static int simulate(CommandSourceStack source, int days) {
+        HiveSimulation.simulate(source.getLevel(), days * 24000L);
+        HiveRegistry registry = HiveRegistry.get(source.getLevel());
+        source.sendSuccess(() -> Component.literal("Ran " + days + " days of hive time. " + registry.hives().size()
+                + " hives, " + registry.spreadSites().size() + " spread sites waiting to be built."), true);
         return 1;
     }
 
