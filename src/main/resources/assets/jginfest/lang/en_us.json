@@ -1,0 +1,14 @@
+{
+  "jginfest.configuration.title": "Joyg's Arthropod Infestation Configs",
+  "jginfest.configuration.section.jginfest.common.toml": "Joyg's Arthropod Infestation Configs",
+  "jginfest.configuration.section.jginfest.common.toml.title": "Joyg's Arthropod Infestation Configs",
+  "jginfest.configuration.replaceVanillaHostiles": "Replace Vanilla Hostiles",
+  "itemGroup.jginfest": "Joyg's Arthropod Infestation",
+  "block.jginfest.hive_resin": "Hive Resin",
+  "block.jginfest.hardened_resin": "Hardened Resin",
+  "block.jginfest.chitin_plating": "Chitin Plating",
+  "block.jginfest.lumen_pod": "Lumen Pod",
+  "block.jginfest.hive_egg": "Hive Eggs",
+  "block.jginfest.resin_cocoon": "Resin Cocoon",
+  "block.jginfest.hive_core": "Hive Core"
+}

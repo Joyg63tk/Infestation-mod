@@ -1,0 +1,27 @@
+package com.joyg63tk.jginfest.registry;
+
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.registries.DeferredHolder;
+
+public final class ModCreativeTabs {
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> MAIN =
+            ModRegistries.CREATIVE_MODE_TABS.register("main", () -> CreativeModeTab.builder()
+                    .title(Component.translatable("itemGroup.jginfest"))
+                    .icon(() -> new ItemStack(ModBlocks.HIVE_CORE.get()))
+                    .displayItems((params, output) -> {
+                        output.accept(ModBlocks.HIVE_RESIN.get());
+                        output.accept(ModBlocks.HARDENED_RESIN.get());
+                        output.accept(ModBlocks.CHITIN_PLATING.get());
+                        output.accept(ModBlocks.LUMEN_POD.get());
+                        output.accept(ModBlocks.HIVE_EGG.get());
+                        output.accept(ModBlocks.RESIN_COCOON.get());
+                        output.accept(ModBlocks.HIVE_CORE.get());
+                    })
+                    .build());
+
+    private ModCreativeTabs() {}
+
+    static void init() {}
+}

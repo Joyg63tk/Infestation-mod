@@ -1,0 +1,7 @@
+{
+  "type": "jginfest:hive",
+  "biomes": "#jginfest:has_structure/hive",
+  "step": "underground_decoration",
+  "spawn_overrides": {},
+  "terrain_adaptation": "none"
+}

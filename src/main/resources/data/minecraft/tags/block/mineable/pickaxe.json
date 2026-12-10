@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "jginfest:hive_resin",
+    "jginfest:hardened_resin",
+    "jginfest:chitin_plating",
+    "jginfest:hive_core"
+  ]
+}

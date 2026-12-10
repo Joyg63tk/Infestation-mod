@@ -1,0 +1,14 @@
+{
+  "structures": [
+    {
+      "structure": "jginfest:hive",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 734910226,
+    "spacing": 40,
+    "separation": 16
+  }
+}
