@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "jginfest:block/hardened_resin"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "hanging=false": {
+      "model": "jginfest:block/resin_cocoon"
+    },
+    "hanging=true": {
+      "model": "jginfest:block/resin_cocoon_hanging"
+    }
+  }
+}
