@@ -2,7 +2,7 @@ package com.joyg63tk.jginfest.hive.plan;
 
 /**
  * A tunnel from a door of room A to a door of room B, or, for an entrance, from a door of room A up to the
- * surface (roomB = -1). The path is: door A, a short straight stub, a curve through the control point, a stub,
+ * surface (roomB = -1), or a vertical shaft between two floors. The path is: door A, a short straight stub, a curve through the control point, a stub,
  * door B. At each room end the tunnel also cuts a short corridor inward through the room's shell.
  */
 public final class PlannedTunnel {
@@ -14,12 +14,17 @@ public final class PlannedTunnel {
     public final int ctrlX, ctrlY, ctrlZ;
     public final int width, height;
     public final boolean entrance;
+    /**
+     * A shaft drops (or climbs) between floors: door A, a stub out to a round well centred on the control point,
+     * a spiral stair down the well wall, then a stub back to door B. Both doors face the same way.
+     */
+    public final boolean shaft;
     /** For entrances: radius of the resin mound and of the hive resin patch around the opening. */
     public final int moundRadius, resinRadius;
     public final Box box;
 
     public PlannedTunnel(int id, int tier, long seed, int roomA, int roomB, Door doorA, Door doorB,
-                         int ctrlX, int ctrlY, int ctrlZ, int width, int height, boolean entrance,
+                         int ctrlX, int ctrlY, int ctrlZ, int width, int height, boolean entrance, boolean shaft,
                          int moundRadius, int resinRadius, Box box) {
         this.id = id;
         this.tier = tier;
@@ -34,6 +39,7 @@ public final class PlannedTunnel {
         this.width = width;
         this.height = height;
         this.entrance = entrance;
+        this.shaft = shaft;
         this.moundRadius = moundRadius;
         this.resinRadius = resinRadius;
         this.box = box;

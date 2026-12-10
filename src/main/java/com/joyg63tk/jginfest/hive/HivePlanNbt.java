@@ -71,7 +71,7 @@ public final class HivePlanNbt {
         tag.putIntArray("DoorA", door(t.doorA));
         tag.putIntArray("DoorB", door(t.doorB));
         tag.putIntArray("Ctrl", new int[]{t.ctrlX, t.ctrlY, t.ctrlZ});
-        tag.putIntArray("Shape", new int[]{t.width, t.height, t.entrance ? 1 : 0, t.moundRadius, t.resinRadius});
+        tag.putIntArray("Shape", new int[]{t.width, t.height, t.entrance ? 1 : 0, t.moundRadius, t.resinRadius, t.shaft ? 1 : 0});
         tag.putIntArray("Box", t.box.toArray());
         return tag;
     }
@@ -80,7 +80,7 @@ public final class HivePlanNbt {
         int[] rooms = tag.getIntArray("Rooms"), c = tag.getIntArray("Ctrl"), s = tag.getIntArray("Shape");
         return new PlannedTunnel(tag.getInt("Id"), tag.getInt("Tier"), tag.getLong("Seed"), rooms[0], rooms[1],
                 loadDoor(tag.getIntArray("DoorA")), loadDoor(tag.getIntArray("DoorB")), c[0], c[1], c[2],
-                s[0], s[1], s[2] == 1, s[3], s[4], Box.fromArray(tag.getIntArray("Box")));
+                s[0], s[1], s[2] == 1, s.length > 5 && s[5] == 1, s[3], s[4], Box.fromArray(tag.getIntArray("Box")));
     }
 
     private static int[] door(Door d) {

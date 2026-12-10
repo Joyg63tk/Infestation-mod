@@ -42,10 +42,12 @@ Hives generate underground in most overworld land biomes, never within `spawnPro
 
 | Tier | Rooms (at 1x) | New room types |
 |---|---|---|
-| 1 Burrow | 3 to 5 | queen chamber, brood chamber; maybe mushroom farm, mineral stockpile, scavenger stash, tunnel junction |
-| 2 Nest | 8 to 12 | guard post, larder; mushroom farm and mineral stockpile become required |
-| 3 Hive | 15 to 22 | grazer pen; scavenger stash, larder and junction become required; wider tunnels, chitin outer walls |
-| 4 Fortress | 25 to 35 | at least one of every room type |
+| 1 Burrow | 8 to 12 | queen chamber, brood chamber, mushroom farm, mineral stockpile, guard post; maybe tunnel junction, scavenger stash, larder |
+| 2 Nest | 15 to 22 | grazer pen may appear; tunnel junction, scavenger stash and larder become required |
+| 3 Hive | 25 to 35 | grazer pen becomes required; most tunnels widen to 7 blocks, chitin outer walls |
+| 4 Fortress | 35 to 45 | at least one of every room type |
+
+Rooms spread over several floors. Some are joined by sloping tunnels (5 blocks wide, 5 high) and some by vertical shafts: a round well with a spiral stair around its wall, which lets a room sit directly under another.
 
 Settings are in `config/jginfest-common.toml` under `[hive]`: size multiplier, spawn radius, tier odds, room counts, reach, tunnel cobweb chance, and the per-tier mineral (`[hive.minerals]`) and loot table (`[hive.loot]`) lists. How often hives appear is set in `data/jginfest/worldgen/structure_set/hive.json`.
 

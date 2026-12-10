@@ -25,10 +25,10 @@ public record PlannerSettings(double sizeMultiplier, int[] roomMin, int[] roomMa
 
     public static PlannerSettings defaults(double multiplier, int minY, HeightSampler surface) {
         return new PlannerSettings(multiplier,
-                new int[]{3, 8, 15, 25},
-                new int[]{5, 12, 22, 35},
-                new int[]{32, 56, 80, 112},
-                new int[]{1, 1, 2, 3},
+                new int[]{8, 15, 25, 35},
+                new int[]{12, 22, 35, 45},
+                new int[]{56, 80, 112, 144},
+                new int[]{1, 2, 3, 4},
                 6, minY, surface, surface);
     }
 }

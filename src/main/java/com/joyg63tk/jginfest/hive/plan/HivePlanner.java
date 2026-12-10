@@ -20,6 +20,8 @@ public final class HivePlanner {
     private static final int GAP = 3;
     private static final int ATTEMPTS = 48;
     private static final double RAMP_SLOPE = 0.7;
+    /** Floors stay within this band around the core's floor. */
+    private static final int MAX_ABOVE_CORE = 12, MAX_BELOW_CORE = 48;
 
     private final PlannerSettings settings;
     private final Random rnd;
@@ -122,51 +124,117 @@ public final class HivePlanner {
         int innerW = type.widthAt(tier) + jitterSize();
         int innerD = type.widthAt(tier) + jitterSize();
         int innerH = type.heightAt(tier);
+        double shaftChance = tier == 1 ? 0.2 : 0.35;
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
             PlannedRoom parent = pickParent(tier);
             if (parent == null) return false;
             int face = rnd.nextInt(4);
             if (parent.usedFaces[face]) continue;
-            int[] n = PlannedRoom.faceNormal(face);
-            Door doorP = doorOn(parent, face, rnd.nextInt(5) - 2);
-            int length = 8 + rnd.nextInt(9);
-            int lateral = rnd.nextInt(11) - 5;
-            int dy = rnd.nextInt(9) - 5;
-            if (parent.floorY + dy > plan.originY + 10) dy = -Math.abs(dy);
-            if (parent.floorY + dy < plan.originY - 14) dy = Math.abs(dy);
-            dy = Math.max(-length / 2, Math.min(length / 2, dy));
-            int cdx = doorP.x() + n[0] * length + (n[0] == 0 ? lateral : 0);
-            int cdz = doorP.z() + n[1] * length + (n[1] == 0 ? lateral : 0);
-            int floorY = doorP.y() + dy;
-            if (floorY < settings.minY()) continue;
-            int shift = rnd.nextInt(5) - 2;
-            int halfW = (innerW - 1) / 2 + RoomType.SHELL, halfD = (innerD - 1) / 2 + RoomType.SHELL;
-            int cx, cz;
-            if (n[0] != 0) {
-                cx = cdx + n[0] * halfW;
-                cz = cdz + shift;
-            } else {
-                cz = cdz + n[1] * halfD;
-                cx = cdx + shift;
-            }
-            if (Math.hypot(cx - plan.originX, cz - plan.originZ) > reach) continue;
-            PlannedRoom child = new PlannedRoom(plan.rooms.size(), type, tier, rnd.nextLong(), cx, floorY, cz,
-                    innerW, innerH, innerD);
-            if (!fits(child.box, -1, -1) || crossesTunnel(child.box)) continue;
-            if (!underground(child)) continue;
-            int childFace = PlannedRoom.opposite(face);
-            Door doorC = new Door(cdx, floorY, cdz, -n[0], -n[1]);
-            PlannedTunnel tunnel = makeTunnel(tier, parent, child, doorP, doorC, length);
-            if (!tunnelClear(tunnel, parent.id, child.id, child.box)) continue;
-            parent.usedFaces[face] = true;
-            parent.doors.add(doorP);
-            child.usedFaces[childFace] = true;
-            child.doors.add(doorC);
-            plan.rooms.add(child);
-            plan.tunnels.add(tunnel);
-            return true;
+            boolean placed = rnd.nextDouble() < shaftChance
+                    ? tryShaft(parent, face, type, tier, reach, innerW, innerH, innerD)
+                    : tryTunnel(parent, face, type, tier, reach, innerW, innerH, innerD);
+            if (placed) return true;
         }
         return false;
+    }
+
+    /** A room on roughly the same level, joined by a sloping tunnel. */
+    private boolean tryTunnel(PlannedRoom parent, int face, RoomType type, int tier, int reach,
+                              int innerW, int innerH, int innerD) {
+        int[] n = PlannedRoom.faceNormal(face);
+        Door doorP = doorOn(parent, face, rnd.nextInt(5) - 2);
+        int length = 9 + rnd.nextInt(10);
+        int lateral = rnd.nextInt(11) - 5;
+        int dy = rnd.nextInt(15) - 9;
+        if (parent.floorY + dy > plan.originY + MAX_ABOVE_CORE) dy = -Math.abs(dy);
+        if (parent.floorY + dy < plan.originY - MAX_BELOW_CORE) dy = Math.abs(dy);
+        dy = Math.max(-length / 2, Math.min(length / 2, dy));
+        int cdx = doorP.x() + n[0] * length + (n[0] == 0 ? lateral : 0);
+        int cdz = doorP.z() + n[1] * length + (n[1] == 0 ? lateral : 0);
+        int floorY = doorP.y() + dy;
+        if (floorY < settings.minY()) return false;
+        int shift = rnd.nextInt(5) - 2;
+        int halfW = (innerW - 1) / 2 + RoomType.SHELL, halfD = (innerD - 1) / 2 + RoomType.SHELL;
+        int cx, cz;
+        if (n[0] != 0) {
+            cx = cdx + n[0] * halfW;
+            cz = cdz + shift;
+        } else {
+            cz = cdz + n[1] * halfD;
+            cx = cdx + shift;
+        }
+        if (Math.hypot(cx - plan.originX, cz - plan.originZ) > reach) return false;
+        PlannedRoom child = new PlannedRoom(plan.rooms.size(), type, tier, rnd.nextLong(), cx, floorY, cz,
+                innerW, innerH, innerD);
+        if (!fits(child.box, -1, -1) || crossesTunnel(child.box) || !underground(child)) return false;
+        Door doorC = new Door(cdx, floorY, cdz, -n[0], -n[1]);
+        PlannedTunnel tunnel = makeTunnel(tier, parent, child, doorP, doorC, length);
+        if (!tunnelClear(tunnel, parent.id, child.id, child.box)) return false;
+        commit(parent, face, doorP, child, PlannedRoom.opposite(face), doorC, tunnel);
+        return true;
+    }
+
+    /**
+     * A room on another floor, joined by a vertical shaft just outside the parent's face. The new room's door
+     * faces the same way as the parent's, so it sits under (or over) the parent.
+     */
+    private boolean tryShaft(PlannedRoom parent, int face, RoomType type, int tier, int reach,
+                             int innerW, int innerH, int innerD) {
+        int[] n = PlannedRoom.faceNormal(face);
+        Door doorP = doorOn(parent, face, rnd.nextInt(3) - 1);
+        int out = 6;
+        int wellX = doorP.x() + n[0] * out, wellZ = doorP.z() + n[1] * out;
+        boolean down = parent.floorY > plan.originY - MAX_BELOW_CORE + 10 && rnd.nextInt(5) > 0;
+        int boxH = innerH + 2 * RoomType.SHELL;
+        int floorY;
+        if (down) {
+            int childTop = parent.box.minY() - GAP - 1 - rnd.nextInt(6);
+            floorY = childTop - boxH + 1 + RoomType.SHELL;
+        } else {
+            floorY = parent.box.maxY() + GAP + 1 + rnd.nextInt(4) + RoomType.SHELL;
+            if (floorY > plan.originY + MAX_ABOVE_CORE) return false;
+        }
+        if (floorY < settings.minY()) return false;
+        // The new room's door is back under the parent, `out` blocks from the well, shifted sideways a little.
+        int lateral = rnd.nextInt(7) - 3;
+        int cdx = wellX - n[0] * out + (n[0] == 0 ? lateral : 0);
+        int cdz = wellZ - n[1] * out + (n[1] == 0 ? lateral : 0);
+        int shift = rnd.nextInt(5) - 2;
+        int halfW = (innerW - 1) / 2 + RoomType.SHELL, halfD = (innerD - 1) / 2 + RoomType.SHELL;
+        int cx, cz;
+        if (n[0] != 0) {
+            cx = cdx - n[0] * halfW;
+            cz = cdz + shift;
+        } else {
+            cz = cdz - n[1] * halfD;
+            cx = cdx + shift;
+        }
+        if (Math.hypot(cx - plan.originX, cz - plan.originZ) > reach) return false;
+        PlannedRoom child = new PlannedRoom(plan.rooms.size(), type, tier, rnd.nextLong(), cx, floorY, cz,
+                innerW, innerH, innerD);
+        if (!fits(child.box, -1, -1) || crossesTunnel(child.box) || !underground(child)) return false;
+        Door doorC = new Door(cdx, floorY, cdz, n[0], n[1]);
+        int width = 5, height = 5;
+        int m = (int) Math.ceil(HiveGeometry.SHAFT_RADIUS) + 2;
+        Box box = pathBox(doorP, doorC, wellX, floorY, wellZ, width, height)
+                .encapsulate(new Box(wellX - m, Math.min(floorY, doorP.y()) - 2, wellZ - m,
+                        wellX + m, Math.max(floorY, doorP.y()) + height + 1, wellZ + m))
+                .encapsulate(corridorBox(parent, doorP, width, height)).encapsulate(corridorBox(child, doorC, width, height));
+        PlannedTunnel shaft = new PlannedTunnel(plan.tunnels.size(), tier, rnd.nextLong(), parent.id, child.id,
+                doorP, doorC, wellX, (floorY + doorP.y()) / 2, wellZ, width, height, false, true, 0, 0, box);
+        if (!tunnelClear(shaft, parent.id, child.id, child.box)) return false;
+        commit(parent, face, doorP, child, face, doorC, shaft);
+        return true;
+    }
+
+    private void commit(PlannedRoom parent, int parentFace, Door doorP, PlannedRoom child, int childFace, Door doorC,
+                        PlannedTunnel tunnel) {
+        parent.usedFaces[parentFace] = true;
+        parent.doors.add(doorP);
+        child.usedFaces[childFace] = true;
+        child.doors.add(doorC);
+        plan.rooms.add(child);
+        plan.tunnels.add(tunnel);
     }
 
     private int jitterSize() {
@@ -187,8 +255,8 @@ public final class HivePlanner {
     }
 
     private PlannedTunnel makeTunnel(int tier, PlannedRoom ra, PlannedRoom rb, Door da, Door db, int length) {
-        int width = tier >= 3 && rnd.nextInt(3) > 0 ? 5 : 3;
-        int height = width == 5 ? 5 : 4;
+        int width = tier >= 3 && rnd.nextInt(3) > 0 ? 7 : 5;
+        int height = width == 7 ? 6 : 5;
         double mx = (da.x() + db.x()) / 2.0, mz = (da.z() + db.z()) / 2.0;
         double wiggle = (rnd.nextDouble() * 2 - 1) * length * 0.3;
         // Wiggle sideways, across the direction of travel.
@@ -198,7 +266,7 @@ public final class HivePlanner {
         Box box = pathBox(da, db, ctrlX, ctrlY, ctrlZ, width, height)
                 .encapsulate(corridorBox(ra, da, width, height)).encapsulate(corridorBox(rb, db, width, height));
         return new PlannedTunnel(plan.tunnels.size(), tier, rnd.nextLong(), ra.id, rb.id, da, db, ctrlX, ctrlY, ctrlZ,
-                width, height, false, 0, 0, box);
+                width, height, false, false, 0, 0, box);
     }
 
     /** Space taken by the corridor a tunnel cuts into a room, at its deepest (the queen chamber at tier 1). */
@@ -232,7 +300,7 @@ public final class HivePlanner {
         Box grown = box.inflate(1);
         for (PlannedTunnel t : plan.tunnels) {
             if (!t.box.intersects(grown)) continue;
-            int r = t.width / 2 + 1;
+            int r = t.shaft ? (int) Math.ceil(HiveGeometry.SHAFT_RADIUS) + 1 : t.width / 2 + 1;
             for (double[] p : HiveGeometry.mainPath(t)) {
                 int x = (int) Math.floor(p[0]), y = (int) Math.round(p[1]), z = (int) Math.floor(p[2]);
                 if (grown.intersects(new Box(x - r, y - 1, z - r, x + r, y + t.height, z + r))) return true;
@@ -252,7 +320,7 @@ public final class HivePlanner {
 
     /** True when the tunnel's path stays out of every room except the two it joins. */
     private boolean tunnelClear(PlannedTunnel t, int roomA, int roomB, Box extraRoom) {
-        int r = t.width / 2 + 1;
+        int r = t.shaft ? (int) Math.ceil(HiveGeometry.SHAFT_RADIUS) + 1 : t.width / 2 + 1;
         for (double[] p : HiveGeometry.mainPath(t)) {
             int x = (int) Math.floor(p[0]), y = (int) Math.round(p[1]), z = (int) Math.floor(p[2]);
             Box probe = new Box(x - r, y - 1, z - r, x + r, y + t.height, z + r);
@@ -306,14 +374,14 @@ public final class HivePlanner {
                 Door exit = new Door(x, top, z, n[0], n[1]);
                 int ctrlX = (door.x() + x) / 2, ctrlZ = (door.z() + z) / 2;
                 int ctrlY = (door.y() + top) / 2;
-                int width = tier >= 3 ? 5 : 3, height = width == 5 ? 5 : 4;
+                int width = tier >= 3 ? 7 : 5, height = width == 7 ? 6 : 5;
                 int reachOut = Math.max(resinRadius, moundRadius + 3) + 1;
                 Box box = pathBox(door, exit, ctrlX, ctrlY, ctrlZ, width, height)
                         .encapsulate(corridorBox(room, door, width, height))
                         .encapsulate(new Box(x - reachOut, top - 10, z - reachOut,
                                 x + reachOut, top + moundRadius + 10, z + reachOut));
                 PlannedTunnel t = new PlannedTunnel(plan.tunnels.size(), tier, rnd.nextLong(), room.id, -1, door, exit,
-                        ctrlX, ctrlY, ctrlZ, width, height, true, moundRadius, resinRadius, box);
+                        ctrlX, ctrlY, ctrlZ, width, height, true, false, moundRadius, resinRadius, box);
                 if (!tunnelClear(t, room.id, -1, null)) return false;
                 room.usedFaces[face] = true;
                 room.doors.add(door);

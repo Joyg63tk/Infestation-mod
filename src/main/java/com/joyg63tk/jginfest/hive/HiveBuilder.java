@@ -40,7 +40,7 @@ public final class HiveBuilder {
     private static final ResourceKey<LootTable> LARDER_LOOT =
             ResourceKey.create(Registries.LOOT_TABLE, ResourceLocation.fromNamespaceAndPath("jginfest", "hive/larder"));
     /** Decorations keep this far away from the line between a room's centre and each of its doors. */
-    private static final double LANE = 4.0;
+    private static final double LANE = 5.0;
 
     private final WorldGenLevel level;
     private final BoundingBox clip;
@@ -438,7 +438,7 @@ public final class HiveBuilder {
                     || current.is(ModBlocks.RESIN_COCOON.get())) continue;
             if (shape.tube.contains(HiveGeometry.pack(x, y + 1, z))) set(x, y, z, resin);
             else if (shape.tube.contains(HiveGeometry.pack(x, y - 1, z)) && HiveGeometry.hash01(t.seed, x, y, z) < 0.04) set(x, y, z, lumen);
-            else set(x, y, z, hardened);
+            else set(x, y, z, HiveGeometry.hash01(t.seed, x, y, z) < 0.015 ? lumen : hardened);
         }
 
         double webChance = InfestationConfig.TUNNEL_COBWEB_CHANCE.get();
