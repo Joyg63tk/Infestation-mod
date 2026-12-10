@@ -17,9 +17,12 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -74,6 +77,13 @@ public class HiveCoreBlockEntity extends BlockEntity {
     /** Repair targets per part, worked out once per tier and built set. */
     private final Map<Integer, HiveMaintenance.Targets> targetCache = new HashMap<>();
     private boolean synced;
+    /** The room the surface spire rises from, chosen once. -1 = not chosen yet. */
+    private int spireRoom = -1;
+    /** The tier the spire was last built at. 0 = not built. */
+    private int spireTier;
+    /** Just above the spire's vent: where aerial defenders will leave the hive. */
+    @Nullable
+    private BlockPos spireTop;
 
     public HiveCoreBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.HIVE_CORE.get(), pos, state);
@@ -131,6 +141,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
         long time = level.getGameTime();
         if (time % BUILD_INTERVAL == Math.floorMod(pos.asLong(), BUILD_INTERVAL)) {
             if (!core.queue.isEmpty()) core.buildQueued(serverLevel, 1);
+            else if (core.spireTier < core.tier) core.buildSpire(serverLevel);
             else if (!core.thickenQueue.isEmpty()) core.thickenNext(serverLevel);
         }
         if (time % REPAIR_INTERVAL == Math.floorMod(pos.asLong(), REPAIR_INTERVAL)) {
@@ -222,6 +233,74 @@ public class HiveCoreBlockEntity extends BlockEntity {
             setChanged();
             return;
         }
+    }
+
+    // ------------------------------------------------------------------ surface spire
+
+    /**
+     * Builds or regrows the surface spire, once all queued parts are built. It rises from the built room
+     * (other than the queen chamber) that lies closest to the surface.
+     */
+    private void buildSpire(ServerLevel level) {
+        HivePlan plan = plan();
+        if (plan == null) {
+            spireTier = 4;
+            return;
+        }
+        if (spireRoom < 0 || spireRoom >= plan.rooms.size()) {
+            spireRoom = pickSpireRoom(level, plan);
+            if (spireRoom < 0) return;
+        }
+        PlannedRoom room = plan.rooms.get(spireRoom);
+        int reach = HiveBuilder.SPIRE_REACH + 2;
+        for (int cx = (room.cx - reach) >> 4; cx <= (room.cx + reach) >> 4; cx++)
+            for (int cz = (room.cz - reach) >> 4; cz <= (room.cz + reach) >> 4; cz++)
+                if (!level.hasChunk(cx, cz)) return;
+        int ground = groundY(level, room.cx, room.cz);
+        int roomTop = room.floorY + room.innerHeight - 1;
+        if (ground <= roomTop + 1) {
+            spireTier = tier; // the room is open to the sky already; no spire
+            setChanged();
+            return;
+        }
+        BoundingBox clip = new BoundingBox(room.cx - reach, roomTop, room.cz - reach,
+                room.cx + reach, ground + HiveBuilder.SPIRE_HEIGHT[3] + 4, room.cz + reach);
+        spireTop = HiveBuilder.runtime(level, clip, tier).buildSpire(room, ground, plan.seed);
+        spireTier = tier;
+        setChanged();
+    }
+
+    private int pickSpireRoom(ServerLevel level, HivePlan plan) {
+        int best = -1;
+        int bestDepth = Integer.MAX_VALUE;
+        for (int code : builtParts()) {
+            if (code <= 0) continue;
+            PlannedRoom r = plan.rooms.get(code);
+            if (!level.hasChunk(r.cx >> 4, r.cz >> 4)) continue;
+            int depth = groundY(level, r.cx, r.cz) - (r.floorY + r.innerHeight);
+            if (depth < bestDepth) {
+                bestDepth = depth;
+                best = code;
+            }
+        }
+        return best;
+    }
+
+    /** The top solid ground block, looking past trees and plants. */
+    private static int groundY(ServerLevel level, int x, int z) {
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1, z);
+        while (p.getY() > level.getMinBuildHeight()) {
+            BlockState s = level.getBlockState(p);
+            if (s.is(BlockTags.LOGS) || s.is(BlockTags.LEAVES) || !s.blocksMotion()) p.move(0, -1, 0);
+            else break;
+        }
+        return p.getY();
+    }
+
+    /** Where aerial defenders spawn: the spire's nest mouth, from tier 3. Null below tier 3 or before the spire stands. */
+    @Nullable
+    public BlockPos aerialSpawnPoint() {
+        return tier >= 3 && spireTier >= 3 ? spireTop : null;
     }
 
     static boolean loaded(ServerLevel level, Box box) {
@@ -356,6 +435,12 @@ public class HiveCoreBlockEntity extends BlockEntity {
             Box box = code >= 0 ? plan.rooms.get(code).box : plan.tunnels.get(-code - 1).box;
             if (box.inflate(pad).contains(pos.getX(), pos.getY(), pos.getZ())) return true;
         }
+        if (spireTop != null && spireRoom >= 0 && spireRoom < plan.rooms.size()) {
+            PlannedRoom room = plan.rooms.get(spireRoom);
+            int reach = HiveBuilder.SPIRE_REACH;
+            return Math.abs(pos.getX() - room.cx) <= reach && Math.abs(pos.getZ() - room.cz) <= reach
+                    && pos.getY() > room.floorY + room.innerHeight - 1 && pos.getY() <= spireTop.getY() + 3;
+        }
         return false;
     }
 
@@ -402,6 +487,9 @@ public class HiveCoreBlockEntity extends BlockEntity {
         tag.putInt("QueenTier", queenTier);
         tag.putInt("RepairCursor", repairCursor);
         tag.putBoolean("ClosingDoors", closingDoors);
+        tag.putInt("SpireRoom", spireRoom);
+        tag.putInt("SpireTier", spireTier);
+        if (spireTop != null) tag.putLong("SpireTop", spireTop.asLong());
     }
 
     @Override
@@ -418,6 +506,9 @@ public class HiveCoreBlockEntity extends BlockEntity {
         queenTier = tag.contains("QueenTier") ? tag.getInt("QueenTier") : (queue.contains(0) ? 0 : tier);
         repairCursor = tag.getInt("RepairCursor");
         closingDoors = tag.getBoolean("ClosingDoors");
+        spireRoom = tag.contains("SpireRoom") ? tag.getInt("SpireRoom") : -1;
+        spireTier = tag.getInt("SpireTier");
+        spireTop = tag.contains("SpireTop") ? BlockPos.of(tag.getLong("SpireTop")) : null;
         targetCache.clear();
         synced = false;
     }

@@ -251,6 +251,89 @@ public final class HiveBuilder {
         thicken(sealed, tier >= 3 ? chitin : hardened);
     }
 
+    // ------------------------------------------------------------------ surface spire
+
+    /** Height of the surface spire above ground at tiers 1 to 4. */
+    public static final int[] SPIRE_HEIGHT = {8, 13, 19, 26};
+    /** Radius of the spire at its base at tiers 1 to 4. */
+    private static final int[] SPIRE_RADIUS = {2, 2, 3, 3};
+    /** How far the spire and its mound reach from the shaft, at the largest tier. */
+    public static final int SPIRE_REACH = 6;
+
+    /**
+     * Builds the hive's surface spire over a room. A ventilation shaft rises from the room's ceiling to the
+     * surface, sealed at the bottom by a closed hive door, and a tapering resin spire stands on a resin mound
+     * with an open vent down its middle. From tier 3 the top opens into a ringed crown: the nest mouth where
+     * aerial defenders will come and go. Rebuilding at a higher tier grows the spire over the old one.
+     *
+     * @param groundY the top solid block above the room
+     * @return the block just above the vent's mouth, where aerial units leave the spire
+     */
+    public BlockPos buildSpire(PlannedRoom room, int groundY, long seed) {
+        int cx = room.cx, cz = room.cz;
+        int roomTop = room.floorY + room.innerHeight - 1;
+        BlockState door = ModBlocks.HIVE_DOOR.get().defaultBlockState();
+        // The shaft: an air vent in a ring of hardened resin, closed off from the room by a hive door.
+        for (int y = roomTop + 1; y <= groundY; y++) {
+            set(cx, y, cz, y == roomTop + 1 ? door : air);
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dz = -1; dz <= 1; dz++)
+                    if (dx != 0 || dz != 0) set(cx + dx, y, cz + dz, hardened);
+        }
+        int height = SPIRE_HEIGHT[tier - 1];
+        int base = SPIRE_RADIUS[tier - 1];
+        // The mound: resin spreading over the ground around the spire's foot.
+        int mound = base + 2;
+        for (int dx = -mound; dx <= mound; dx++) {
+            for (int dz = -mound; dz <= mound; dz++) {
+                double d = Math.sqrt(dx * dx + dz * dz);
+                if (d > mound + 0.3 || (dx == 0 && dz == 0)) continue;
+                set(cx + dx, groundY, cz + dz, resin);
+                if (d <= base + 1.2) set(cx + dx, groundY + 1, cz + dz, resin);
+            }
+        }
+        // The spire: tapers with a slight swell and pinch, chitin ribs every few blocks, open vent in the middle.
+        double phase = (seed & 0xFFFF) / 65536.0 * Math.PI * 2;
+        boolean crown = tier >= 3;
+        for (int h = 1; h <= height; h++) {
+            int y = groundY + h;
+            double frac = h / (double) (height + 1);
+            double r = Math.max(1.0, base * Math.pow(1 - frac, 0.7) + 0.5 + 0.35 * Math.sin(h * 0.9 + phase));
+            double vent = 0;
+            if (crown && h >= height - 1) {
+                r = 2.3;
+                vent = 1.0;
+            }
+            int ri = (int) Math.ceil(r);
+            for (int dx = -ri; dx <= ri; dx++) {
+                for (int dz = -ri; dz <= ri; dz++) {
+                    double d = Math.sqrt(dx * dx + dz * dz);
+                    if (d > r) continue;
+                    if (d <= vent || (dx == 0 && dz == 0)) {
+                        set(cx + dx, y, cz + dz, air);
+                        continue;
+                    }
+                    boolean outer = d > r - 1.2;
+                    set(cx + dx, y, cz + dz, outer && h % 4 == 0 ? chitin : (outer ? hardened : resin));
+                }
+            }
+        }
+        int top = groundY + height;
+        if (crown) {
+            // Chitin spikes curving out and up from the crown.
+            int spikes = tier >= 4 ? 8 : 6;
+            for (int k = 0; k < spikes; k++) {
+                double a = phase + k * Math.PI * 2 / spikes;
+                for (int step = 1; step <= 3; step++) {
+                    double out = 2.3 + step * 0.8;
+                    set(cx + (int) Math.round(Math.cos(a) * out), top - 1 + step, cz + (int) Math.round(Math.sin(a) * out), chitin);
+                }
+            }
+        }
+        set(cx, top + 1, cz, air);
+        return new BlockPos(cx, top + 1, cz);
+    }
+
     /** Extra wall layers outside a room or tunnel: one at tier 3, two at tier 4. Interiors keep their size. */
     public static int extraLayers(int tier) {
         return tier >= 4 ? 2 : (tier >= 3 ? 1 : 0);
