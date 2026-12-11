@@ -403,8 +403,8 @@ public class HiveCoreBlockEntity extends BlockEntity {
             }
             int ground = naturalGroundY(level, c[0], c[1]);
             BoundingBox clip = new BoundingBox(Math.min(c[0], c[2]), ground - 4, Math.min(c[1], c[3]),
-                    Math.max(c[0], c[2]), ground + HivePerimeter.WALL_HEIGHT + 4, Math.max(c[1], c[3]));
-            HiveBuilder.runtime(level, clip, tier).buildWallColumn(c[0], c[1], c[2], c[3], ground, c[5], c[4] == 1);
+                    Math.max(c[0], c[2]), ground + HivePerimeter.WALL_HEIGHT + HivePerimeter.POST_EXTRA_HEIGHT + 6, Math.max(c[1], c[3]));
+            HiveBuilder.runtime(level, clip, tier).buildWallColumn(c[0], c[1], c[2], c[3], ground, c[5], c[4]);
             perimeterDone.set(c[5]);
             built++;
             setChanged();
@@ -415,11 +415,14 @@ public class HiveCoreBlockEntity extends BlockEntity {
             for (int cx = (t[0] - 8) >> 4; cx <= (t[0] + 8) >> 4; cx++)
                 for (int cz = (t[1] - 8) >> 4; cz <= (t[1] + 8) >> 4; cz++)
                     if (!level.hasChunk(cx, cz)) return built > 0;
-            // The wall already stands where the tower goes: measure the ground around it, not on top of it.
             int ground = naturalGroundY(level, t[0], t[1]);
             BoundingBox clip = new BoundingBox(t[0] - 8, ground - 4, t[1] - 8, t[0] + 8, ground + t[2] + 6, t[1] + 8);
             HivePlan plan = plan();
-            HiveBuilder.runtime(level, clip, tier).buildTower(t[0], ground, t[1], t[2], plan == null ? 0 : plan.seed + towersDone);
+            // No foundation where a room or tunnel runs close under the tower, so it never fills hive space.
+            BoundingBox under = new BoundingBox(t[0] - HivePerimeter.TOWER_REACH, ground - 5, t[1] - HivePerimeter.TOWER_REACH,
+                    t[0] + HivePerimeter.TOWER_REACH, ground, t[1] + HivePerimeter.TOWER_REACH);
+            boolean foundation = plan == null || !nearBuiltPart(plan, under);
+            HiveBuilder.runtime(level, clip, tier).buildTower(t[0], ground, t[1], t[2], plan == null ? 0 : plan.seed + towersDone, foundation);
             towersDone++;
             setChanged();
             return true;
@@ -427,6 +430,17 @@ public class HiveCoreBlockEntity extends BlockEntity {
         perimeterComplete = true;
         setChanged();
         return built > 0;
+    }
+
+    private boolean nearBuiltPart(HivePlan plan, BoundingBox area) {
+        int pad = HiveBuilder.extraLayers(4);
+        for (int code : builtParts()) {
+            Box box = code >= 0 ? plan.rooms.get(code).box : plan.tunnels.get(-code - 1).box;
+            Box b = box.inflate(pad);
+            if (b.minX() <= area.maxX() && b.maxX() >= area.minX() && b.minY() <= area.maxY() && b.maxY() >= area.minY()
+                    && b.minZ() <= area.maxZ() && b.maxZ() >= area.minZ()) return true;
+        }
+        return false;
     }
 
     /** Blocks the hardening scan looks at per step. */
@@ -614,7 +628,8 @@ public class HiveCoreBlockEntity extends BlockEntity {
         }
         if (tier >= 4 && (perimeterComplete || !perimeterDone.isEmpty())) {
             HivePerimeter p = perimeter();
-            if (p != null && p.inWallBand(pos.getX(), pos.getZ()) && pos.getY() > plan.queen().floorY) return true;
+            if (p != null && (p.inWallBand(pos.getX(), pos.getZ()) || p.onTower(pos.getX(), pos.getZ()))
+                    && pos.getY() > plan.queen().floorY) return true;
         }
         if (spireTop != null && spireRoom >= 0 && spireRoom < plan.rooms.size()) {
             PlannedRoom room = plan.rooms.get(spireRoom);

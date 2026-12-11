@@ -347,12 +347,15 @@ public final class HiveBuilder {
     /**
      * One column of the tier 4 perimeter wall: chitin on the outer face, hardened resin behind it, standing on
      * the natural ground (gaps under it, down to three blocks, are filled; the ground itself is never replaced,
-     * so the next column measures the same ground). Gate columns hold hive doors up to the gate's height. The
-     * top undulates a little and every few columns carries a chitin spike, so the wall reads as grown, not
+     * so the next column measures the same ground). Gate columns hold hive doors up to the gate's height, and
+     * the post columns either side of a gate rise higher with a spike, so the gate reads from afar. The top
+     * undulates a little and every few columns carries a chitin spike, so the wall reads as grown, not
      * built. Blocks that hold something (chests, furnaces) are left alone.
      */
-    public void buildWallColumn(int x, int z, int ix, int iz, int groundY, int index, boolean gate) {
-        int top = groundY + HivePerimeter.WALL_HEIGHT + (int) Math.round(1.5 * Math.sin(index * 0.11));
+    public void buildWallColumn(int x, int z, int ix, int iz, int groundY, int index, int kind) {
+        boolean gate = kind == HivePerimeter.COLUMN_GATE, post = kind == HivePerimeter.COLUMN_POST;
+        int top = groundY + HivePerimeter.WALL_HEIGHT + (int) Math.round(1.5 * Math.sin(index * 0.11))
+                + (post ? HivePerimeter.POST_EXTRA_HEIGHT : 0);
         BlockState door = HiveWallBlock.withTier(ModBlocks.HIVE_DOOR.get().defaultBlockState(), tier);
         for (int y = groundY - 3; y <= groundY; y++) {
             fillUnder(x, y, z, chitin);
@@ -363,7 +366,10 @@ public final class HiveBuilder {
             setWall(x, y, z, doorway ? door : chitin);
             if (ix != x || iz != z) setWall(ix, y, iz, doorway ? door : hardened);
         }
-        if (index % 4 == 0) {
+        if (post) {
+            setWall(x, top + 1, z, chitin);
+            setWall(x, top + 2, z, chitin);
+        } else if (!gate && index % 4 == 0) {
             setWall(x, top + 1, z, chitin);
             if (index % 8 == 0) setWall(x, top + 2, z, chitin);
         }
@@ -383,13 +389,14 @@ public final class HiveBuilder {
     }
 
     /**
-     * A spire-like tower on the perimeter wall: solid, tapering, ribbed with chitin, with a ring of spikes at
-     * the top. Taller than the wall, so a fortress shows several spires on the skyline.
+     * A spire-like tower inside the perimeter wall: solid, tapering, ribbed with chitin, with a ring of spikes
+     * at the top. Taller than the wall, so a fortress shows several spires over it on the skyline. Without
+     * {@code foundation} nothing goes below ground level, so a tower over a shallow room never fills it in.
      */
-    public void buildTower(int cx, int groundY, int cz, int height, long seed) {
+    public void buildTower(int cx, int groundY, int cz, int height, long seed, boolean foundation) {
         double phase = (seed & 0xFFFF) / 65536.0 * Math.PI * 2;
         int base = 4;
-        for (int h = -3; h <= height; h++) {
+        for (int h = foundation ? -3 : 1; h <= height; h++) {
             int y = groundY + h;
             double frac = Math.max(0, h) / (double) (height + 1);
             double r = Math.max(1.0, base * Math.pow(1 - frac, 0.6) + 0.5 + 0.4 * Math.sin(h * 0.7 + phase));
