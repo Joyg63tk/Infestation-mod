@@ -345,24 +345,35 @@ public final class HiveBuilder {
     // ------------------------------------------------------------------ tier 4 perimeter
 
     /**
-     * One column of the tier 4 perimeter wall: chitin on the outer face, hardened resin behind it, sunk three
-     * blocks into the ground. Gate columns hold hive doors up to the gate's height. The top undulates a little
-     * and every few columns carries a chitin spike, so the wall reads as grown, not built. Blocks that hold
-     * something (chests, furnaces) are left alone.
+     * One column of the tier 4 perimeter wall: chitin on the outer face, hardened resin behind it, standing on
+     * the natural ground (gaps under it, down to three blocks, are filled; the ground itself is never replaced,
+     * so the next column measures the same ground). Gate columns hold hive doors up to the gate's height. The
+     * top undulates a little and every few columns carries a chitin spike, so the wall reads as grown, not
+     * built. Blocks that hold something (chests, furnaces) are left alone.
      */
     public void buildWallColumn(int x, int z, int ix, int iz, int groundY, int index, boolean gate) {
         int top = groundY + HivePerimeter.WALL_HEIGHT + (int) Math.round(1.5 * Math.sin(index * 0.11));
         BlockState door = HiveWallBlock.withTier(ModBlocks.HIVE_DOOR.get().defaultBlockState(), tier);
-        for (int y = groundY - 3; y <= top; y++) {
-            boolean doorway = gate && y > groundY && y <= groundY + HivePerimeter.GATE_HEIGHT;
-            boolean sill = gate && y == groundY;
-            setWall(x, y, z, doorway ? door : sill ? resin : chitin);
-            if (ix != x || iz != z) setWall(ix, y, iz, doorway ? door : sill ? resin : hardened);
+        for (int y = groundY - 3; y <= groundY; y++) {
+            fillUnder(x, y, z, chitin);
+            if (ix != x || iz != z) fillUnder(ix, y, iz, hardened);
+        }
+        for (int y = groundY + 1; y <= top; y++) {
+            boolean doorway = gate && y <= groundY + HivePerimeter.GATE_HEIGHT;
+            setWall(x, y, z, doorway ? door : chitin);
+            if (ix != x || iz != z) setWall(ix, y, iz, doorway ? door : hardened);
         }
         if (index % 4 == 0) {
             setWall(x, top + 1, z, chitin);
             if (index % 8 == 0) setWall(x, top + 2, z, chitin);
         }
+    }
+
+    /** Fills open space and fluids only, so foundations prop up the wall without eating into the ground. */
+    private void fillUnder(int x, int y, int z, BlockState state) {
+        probe.set(x, y, z);
+        BlockState current = level.getBlockState(probe);
+        if (current.isAir() || current.canBeReplaced() || !current.getFluidState().isEmpty()) set(x, y, z, state);
     }
 
     private void setWall(int x, int y, int z, BlockState state) {
@@ -388,7 +399,9 @@ public final class HiveBuilder {
                     double d = Math.sqrt(dx * dx + dz * dz);
                     if (d > r) continue;
                     boolean outer = d > r - 1.2;
-                    setWall(cx + dx, y, cz + dz, outer && (h % 4 == 0 || d > r - 0.5) ? chitin : hardened);
+                    BlockState block = outer && (h % 4 == 0 || d > r - 0.5) ? chitin : hardened;
+                    if (h <= 0) fillUnder(cx + dx, y, cz + dz, block);
+                    else setWall(cx + dx, y, cz + dz, block);
                 }
             }
         }

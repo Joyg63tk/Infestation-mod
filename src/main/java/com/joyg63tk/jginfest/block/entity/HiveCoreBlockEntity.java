@@ -7,6 +7,7 @@ import com.joyg63tk.jginfest.block.InfrastructureHeartBlock;
 import com.joyg63tk.jginfest.hive.HiveAwake;
 import com.joyg63tk.jginfest.hive.InfrastructureType;
 import com.joyg63tk.jginfest.registry.ModBlocks;
+import com.joyg63tk.jginfest.registry.ModTags;
 import com.joyg63tk.jginfest.hive.HiveBuilder;
 import com.joyg63tk.jginfest.hive.HiveMaintenance;
 import com.joyg63tk.jginfest.hive.HivePerimeter;
@@ -166,9 +167,9 @@ public class HiveCoreBlockEntity extends BlockEntity {
         if (time % BUILD_INTERVAL == Math.floorMod(pos.asLong(), BUILD_INTERVAL)) {
             if (!core.queue.isEmpty()) core.buildQueued(serverLevel, 1);
             else if (core.spireTier < core.tier && core.spireUp(serverLevel)) core.buildSpire(serverLevel);
-            else if (core.tier >= 4 && !core.perimeterComplete) core.buildPerimeterStep(serverLevel);
             else if (!core.thickenQueue.isEmpty()) core.thickenNext(serverLevel);
             else if (!core.hardenQueue.isEmpty()) core.hardenStep(serverLevel);
+            else if (core.tier >= 4 && !core.perimeterComplete) core.buildPerimeterStep(serverLevel);
         }
         if (time % REPAIR_INTERVAL == Math.floorMod(pos.asLong(), REPAIR_INTERVAL)) {
             core.repairStep(serverLevel);
@@ -337,6 +338,21 @@ public class HiveCoreBlockEntity extends BlockEntity {
         return best;
     }
 
+    /**
+     * The top natural ground block, looking past trees, plants and the hive's own blocks. The perimeter wall
+     * measures with this, so a column next to (or overlapping) one already built stands on the ground, not
+     * on top of the wall; it also gives the same answer after a reload mid-build.
+     */
+    private static int naturalGroundY(ServerLevel level, int x, int z) {
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1, z);
+        while (p.getY() > level.getMinBuildHeight()) {
+            BlockState s = level.getBlockState(p);
+            if (s.is(BlockTags.LOGS) || s.is(BlockTags.LEAVES) || !s.blocksMotion() || s.is(ModTags.HIVE_BLOCKS)) p.move(0, -1, 0);
+            else break;
+        }
+        return p.getY();
+    }
+
     /** The top solid ground block, looking past trees and plants. */
     private static int groundY(ServerLevel level, int x, int z) {
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1, z);
@@ -384,7 +400,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
                 missed = true;
                 continue;
             }
-            int ground = groundY(level, c[0], c[1]);
+            int ground = naturalGroundY(level, c[0], c[1]);
             BoundingBox clip = new BoundingBox(Math.min(c[0], c[2]), ground - 4, Math.min(c[1], c[3]),
                     Math.max(c[0], c[2]), ground + HivePerimeter.WALL_HEIGHT + 4, Math.max(c[1], c[3]));
             HiveBuilder.runtime(level, clip, tier).buildWallColumn(c[0], c[1], c[2], c[3], ground, c[5], c[4] == 1);
@@ -399,8 +415,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
                 for (int cz = (t[1] - 8) >> 4; cz <= (t[1] + 8) >> 4; cz++)
                     if (!level.hasChunk(cx, cz)) return;
             // The wall already stands where the tower goes: measure the ground around it, not on top of it.
-            int ground = Math.min(Math.min(groundY(level, t[0] + 7, t[1]), groundY(level, t[0] - 7, t[1])),
-                    Math.min(groundY(level, t[0], t[1] + 7), groundY(level, t[0], t[1] - 7)));
+            int ground = naturalGroundY(level, t[0], t[1]);
             BoundingBox clip = new BoundingBox(t[0] - 8, ground - 4, t[1] - 8, t[0] + 8, ground + t[2] + 6, t[1] + 8);
             HivePlan plan = plan();
             HiveBuilder.runtime(level, clip, tier).buildTower(t[0], ground, t[1], t[2], plan == null ? 0 : plan.seed + towersDone);
