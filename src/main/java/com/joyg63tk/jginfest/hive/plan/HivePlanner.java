@@ -5,7 +5,8 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * The custom room planner. It lays out a whole tier 4 hive around the core, tier by tier:
+ * The custom room planner. It lays out a whole tier 4 hive around the core, tier by tier. The core sits in its
+ * own small chamber on the lowest floor, whose only way in is through the queen chamber next to it.
  * <ol>
  *   <li>Pick how many rooms the tier has (scaled by the size multiplier, never fewer than 2 in total).</li>
  *   <li>Queue the room types the tier requires, roll the optional ones, and fill the rest by weight.</li>
@@ -25,7 +26,7 @@ public final class HivePlanner {
      * queen is always on the lowest floor and the hive builds upward from her.
      */
     private static final int MAX_ABOVE_CORE = 44, MAX_BELOW_CORE = 0;
-    /** Entrances open from rooms at least this many rooms away from the queen chamber, where the hive allows. */
+    /** Entrances open from rooms at least this many rooms away from the core, where the hive allows. */
     private static final int MIN_ENTRANCE_HOPS = 3;
 
     private final PlannerSettings settings;
@@ -39,7 +40,7 @@ public final class HivePlanner {
     }
 
     /**
-     * @param x,y,z the queen chamber's floor centre; the core sits on it
+     * @param x,y,z the core chamber's floor centre; the core sits on it
      */
     public static HivePlan plan(PlannerSettings settings, long seed, int x, int y, int z) {
         HivePlanner p = new HivePlanner(settings, seed, x, y, z);
@@ -48,9 +49,10 @@ public final class HivePlanner {
     }
 
     private void run() {
-        RoomType q = RoomType.QUEEN_CHAMBER;
-        plan.rooms.add(new PlannedRoom(0, q, 1, rnd.nextLong(), plan.originX, plan.originY, plan.originZ,
-                q.width, q.height, q.depth));
+        RoomType c = RoomType.CORE_CHAMBER;
+        plan.rooms.add(new PlannedRoom(0, c, 1, rnd.nextLong(), plan.originX, plan.originY, plan.originZ,
+                c.width, c.height, c.depth));
+        placeQueen();
         double mult = settings.sizeMultiplier();
         int previousTarget = 1;
         for (int tier = 1; tier <= 4; tier++) {
@@ -80,7 +82,7 @@ public final class HivePlanner {
         List<RoomType> queue = new ArrayList<>();
         int existing = plan.rooms.size();
         for (RoomType t : RoomType.values()) {
-            if (t == RoomType.QUEEN_CHAMBER || t.minTier > tier) continue;
+            if (t == RoomType.QUEEN_CHAMBER || t == RoomType.CORE_CHAMBER || t.minTier > tier) continue;
             boolean required = tier >= t.requiredFromTier || tier == 4;
             if (required && count(t) == 0) queue.add(t);
             else if (!required && count(t) == 0 && rnd.nextDouble() < t.optionalChance) queue.add(t);
@@ -123,6 +125,26 @@ public final class HivePlanner {
             if (pick < 0) return candidates.get(i);
         }
         return candidates.get(candidates.size() - 1);
+    }
+
+    /**
+     * The queen chamber goes right next to the core chamber, at tier 1, and then the core chamber is closed to
+     * every other room: the only way to the core is through the queen. Its box is reserved at full tier 4 size,
+     * since it grows with the hive.
+     */
+    private void placeQueen() {
+        RoomType q = RoomType.QUEEN_CHAMBER;
+        PlannedRoom core = plan.rooms.get(0);
+        int reach = (int) Math.max(settings.reach()[0] * settings.sizeMultiplier(), 44) * 2;
+        for (int attempt = 0; attempt < ATTEMPTS * 2; attempt++) {
+            int face = rnd.nextInt(4);
+            if (core.usedFaces[face]) continue;
+            if (tryTunnel(core, face, q, 1, reach, q.width, q.height, q.depth)) {
+                java.util.Arrays.fill(core.usedFaces, true);
+                return;
+            }
+        }
+        plan.skippedRooms++;
     }
 
     private boolean placeRoom(RoomType type, int tier, int reach) {
@@ -351,7 +373,7 @@ public final class HivePlanner {
     private void placeEntrance(int tier) {
         List<PlannedRoom> candidates = new ArrayList<>();
         for (PlannedRoom r : plan.rooms) {
-            if (r.tier > tier || r.type == RoomType.QUEEN_CHAMBER) continue;
+            if (r.tier > tier || r.type == RoomType.QUEEN_CHAMBER || r.type == RoomType.CORE_CHAMBER) continue;
             candidates.add(r);
         }
         if (candidates.isEmpty()) candidates.add(plan.queen());

@@ -46,9 +46,9 @@ public class HivePiece extends StructurePiece {
         return new HivePiece(tag, room.box);
     }
 
-    /** The queen chamber, which also places the hive core and gives it the plan and the parts still to build. */
-    public static HivePiece queen(HivePlan plan, int tier, List<Integer> pending) {
-        HivePiece piece = room(plan.queen(), tier);
+    /** The core room, which also places the hive core and gives it the plan and the parts still to build. */
+    public static HivePiece core(HivePlan plan, int tier, List<Integer> pending) {
+        HivePiece piece = room(plan.coreRoom(), tier);
         piece.data.put("Plan", HivePlanNbt.savePlan(plan));
         piece.data.putIntArray("Pending", pending.stream().mapToInt(Integer::intValue).toArray());
         return piece;

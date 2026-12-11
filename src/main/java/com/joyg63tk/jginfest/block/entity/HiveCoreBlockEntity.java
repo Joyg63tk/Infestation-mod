@@ -16,6 +16,7 @@ import com.joyg63tk.jginfest.hive.HiveRegistry;
 import com.joyg63tk.jginfest.hive.plan.Box;
 import com.joyg63tk.jginfest.hive.plan.HivePlan;
 import com.joyg63tk.jginfest.hive.plan.PlannedRoom;
+import com.joyg63tk.jginfest.hive.plan.RoomType;
 import com.joyg63tk.jginfest.hive.plan.PlannedTunnel;
 import com.joyg63tk.jginfest.registry.ModBlockEntities;
 import net.minecraft.core.BlockPos;
@@ -121,7 +122,8 @@ public class HiveCoreBlockEntity extends BlockEntity {
         this.tier = tier;
         this.queue.clear();
         this.queue.addAll(pending);
-        this.queenTier = pending.contains(0) ? 0 : tier;
+        int q = plan.queenIndex();
+        this.queenTier = q < 0 || pending.contains(q) ? 0 : tier;
         targetCache.clear();
         if (level instanceof ServerLevel serverLevel) {
             HiveRegistry.Record record = HiveRegistry.get(serverLevel).ensure(worldPosition, tier);
@@ -175,6 +177,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
         if (time % REPAIR_INTERVAL == Math.floorMod(pos.asLong(), REPAIR_INTERVAL)) {
             core.repairStep(serverLevel);
             core.restoreInfrastructure(serverLevel);
+            if (++core.sealTicks % SEAL_EVERY == 0) core.sealQueen(serverLevel);
             if (core.closingDoors) core.closeDoors(serverLevel);
         }
     }
@@ -216,7 +219,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
                 PlannedRoom room = plan.rooms.get(code);
                 if (!loaded(level, room.box)) continue;
                 HiveBuilder builder = HiveBuilder.runtime(level, HivePlanNbt.toBoundingBox(room.box.inflate(HiveBuilder.extraLayers(4))), tier);
-                if (code == 0) {
+                if (room.type == RoomType.QUEEN_CHAMBER) {
                     builder.buildRoom(room, queenTier > 0 && queenTier < tier ? queenTier : 0);
                     queenTier = tier;
                 } else {
@@ -329,6 +332,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
         for (int code : builtParts()) {
             if (code <= 0) continue;
             PlannedRoom r = plan.rooms.get(code);
+            if (r.type == RoomType.QUEEN_CHAMBER) continue;
             if (!level.hasChunk(r.cx >> 4, r.cz >> 4)) continue;
             int depth = groundY(level, r.cx, r.cz) - (r.floorY + r.innerHeight);
             if (depth < bestDepth) {
@@ -515,12 +519,15 @@ public class HiveCoreBlockEntity extends BlockEntity {
         if (plan == null || tier >= 4) return false;
         List<Integer> standing = builtParts();
         tier++;
-        queue.remove(Integer.valueOf(0));
-        queue.add(0, 0);
+        int queen = plan.queenIndex();
+        if (queen >= 0) {
+            queue.remove(Integer.valueOf(queen));
+            queue.add(0, queen);
+        }
         for (PlannedRoom r : plan.rooms) if (r.tier == tier && !queue.contains(r.id)) queue.add(r.id);
         for (PlannedTunnel t : plan.tunnels) {
             int code = -(t.id + 1);
-            boolean touchesQueen = t.roomA == 0 || t.roomB == 0;
+            boolean touchesQueen = queen >= 0 && (t.roomA == queen || t.roomB == queen);
             if ((t.tier == tier || (t.tier < tier && touchesQueen)) && !queue.contains(code)) queue.add(code);
         }
         if (HiveBuilder.extraLayers(tier) > 0) {
@@ -602,8 +609,8 @@ public class HiveCoreBlockEntity extends BlockEntity {
 
     /**
      * A player (or an explosion) attacked the hive. The hive counts as discovered and remembers the attacker,
-     * whose grudge grows by {@code grudge} (raids will be launched from it); hives of tier 2 and up seal their
-     * tunnels with doors.
+     * whose grudge grows by {@code grudge} (raids will be launched from it); the hive closes its doors (the
+     * queen chamber's at every tier, more doorways from tier 2).
      */
     public void onAttacked(ServerLevel level, @Nullable UUID attacker, int grudge) {
         HiveRegistry registry = HiveRegistry.get(level);
@@ -615,8 +622,29 @@ public class HiveCoreBlockEntity extends BlockEntity {
             record.grudge.merge(attacker, grudge, Integer::sum);
         }
         registry.setDirty();
-        if (tier < 2 || !InfestationConfig.CLOSE_DOORS.get()) return;
+        if (!InfestationConfig.CLOSE_DOORS.get()) return;
         closeDoors(level);
+    }
+
+    /** Repair intervals between checks that the queen chamber's doorways are sealed. */
+    private static final int SEAL_EVERY = 10;
+    private int sealTicks;
+    private transient List<BlockPos> queenDoorCells;
+    private transient int queenDoorCellsKey = -1;
+
+    /** Keeps the queen chamber sealed: any doorway left empty (a door broken, or never placed) gets a closed door. */
+    private void sealQueen(ServerLevel level) {
+        HivePlan plan = plan();
+        if (plan == null || plan.queenIndex() < 0) return;
+        List<Integer> built = builtParts();
+        int key = tier * 100003 + built.hashCode();
+        if (queenDoorCells == null || queenDoorCellsKey != key) {
+            queenDoorCells = new ArrayList<>();
+            for (int[] site : HiveMaintenance.queenDoorSites(plan, new HashSet<>(built)))
+                queenDoorCells.addAll(HiveMaintenance.doorBlocks(plan, tier, site[0], site[1]));
+            queenDoorCellsKey = key;
+        }
+        if (HiveMaintenance.sealQueen(level, queenDoorCells, tier) > 0) setChanged();
     }
 
     private void closeDoors(ServerLevel level) {
@@ -638,7 +666,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
         if (tier >= 4 && (perimeterComplete || !perimeterDone.isEmpty())) {
             HivePerimeter p = perimeter();
             if (p != null && (p.inWallBand(pos.getX(), pos.getZ()) || p.onTower(pos.getX(), pos.getZ()))
-                    && pos.getY() > plan.queen().floorY) return true;
+                    && pos.getY() > plan.coreRoom().floorY) return true;
         }
         if (spireTop != null && spireRoom >= 0 && spireRoom < plan.rooms.size()) {
             PlannedRoom room = plan.rooms.get(spireRoom);

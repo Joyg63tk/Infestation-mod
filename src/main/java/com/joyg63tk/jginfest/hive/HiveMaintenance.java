@@ -131,26 +131,64 @@ public final class HiveMaintenance {
 
     // ------------------------------------------------------------------ doors
 
-    /** Doors a hive of this tier puts up: {tunnel, which end (0 = A, 1 = B)}. */
+    /**
+     * Doors a hive of this tier puts up: {tunnel, which end (0 = A, 1 = B)}. The queen chamber has doors on
+     * every tunnel at every tier; entrances get them from tier 2, the treasure stash from tier 3, and every
+     * tunnel end at tier 4.
+     */
     public static List<int[]> doorSites(HivePlan plan, int tier, Set<Integer> built) {
         List<int[]> sites = new ArrayList<>();
-        if (tier < 2) return sites;
         for (PlannedTunnel t : plan.tunnels) {
             if (!built.contains(-(t.id + 1))) continue;
             if (t.entrance) {
-                sites.add(new int[]{t.id, 0});
+                if (tier >= 2) sites.add(new int[]{t.id, 0});
                 continue;
             }
             if (tier >= 4) {
                 sites.add(new int[]{t.id, 0});
                 sites.add(new int[]{t.id, 1});
-            } else if (tier >= 3) {
-                boolean aKey = isKeyRoom(plan.rooms.get(t.roomA)), bKey = isKeyRoom(plan.rooms.get(t.roomB));
-                if (aKey) sites.add(new int[]{t.id, 0});
-                if (bKey) sites.add(new int[]{t.id, 1});
+                continue;
             }
+            PlannedRoom a = plan.rooms.get(t.roomA), b = plan.rooms.get(t.roomB);
+            if (isQueen(a) || (tier >= 3 && isKeyRoom(a))) sites.add(new int[]{t.id, 0});
+            if (isQueen(b) || (tier >= 3 && isKeyRoom(b))) sites.add(new int[]{t.id, 1});
         }
         return sites;
+    }
+
+    /** The queen chamber's doors: the queen's end of every built tunnel into her chamber. */
+    public static List<int[]> queenDoorSites(HivePlan plan, Set<Integer> built) {
+        List<int[]> sites = new ArrayList<>();
+        for (PlannedTunnel t : plan.tunnels) {
+            if (t.entrance || !built.contains(-(t.id + 1))) continue;
+            if (isQueen(plan.rooms.get(t.roomA))) sites.add(new int[]{t.id, 0});
+            if (isQueen(plan.rooms.get(t.roomB))) sites.add(new int[]{t.id, 1});
+        }
+        return sites;
+    }
+
+    /**
+     * Fills any empty opening in the queen chamber's doorways with a closed door, so her chamber is always
+     * sealed (members pass through doors anyway). Doors already there, open or closed, are left as they are.
+     *
+     * @return how many door blocks were placed
+     */
+    public static int sealQueen(ServerLevel level, List<BlockPos> cells, int tier) {
+        BlockState closed = HiveWallBlock.withTier(ModBlocks.HIVE_DOOR.get().defaultBlockState(), tier);
+        int placed = 0;
+        for (BlockPos pos : cells) {
+            if (!level.isLoaded(pos)) continue;
+            BlockState current = level.getBlockState(pos);
+            if (current.getBlock() instanceof HiveDoorBlock || !(current.isAir() || current.canBeReplaced())) continue;
+            if (!level.getEntitiesOfClass(LivingEntity.class, new AABB(pos)).isEmpty()) continue;
+            level.setBlock(pos, closed, Block.UPDATE_ALL);
+            placed++;
+        }
+        return placed;
+    }
+
+    private static boolean isQueen(PlannedRoom room) {
+        return room.type == RoomType.QUEEN_CHAMBER;
     }
 
     private static boolean isKeyRoom(PlannedRoom room) {

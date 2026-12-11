@@ -23,14 +23,30 @@ public final class HivePlan {
         this.originZ = originZ;
     }
 
-    public PlannedRoom queen() {
+    /**
+     * The room holding the hive core: always room 0, on the lowest floor. In hives planned before the queen
+     * got her own chamber, this is the queen chamber itself.
+     */
+    public PlannedRoom coreRoom() {
         return rooms.get(0);
     }
 
-    /** Position of the hive core block: centre of the queen chamber, on top of the one-block dais. */
+    /** Index of the queen chamber, or -1 if the planner found no room for it. */
+    public int queenIndex() {
+        for (PlannedRoom r : rooms) if (r.type == RoomType.QUEEN_CHAMBER) return r.id;
+        return -1;
+    }
+
+    /** The queen chamber, or the core room if there is none. */
+    public PlannedRoom queen() {
+        int q = queenIndex();
+        return rooms.get(q < 0 ? 0 : q);
+    }
+
+    /** Position of the hive core block: centre of the core room, on top of the one-block dais. */
     public int[] corePos() {
-        PlannedRoom q = queen();
-        return new int[]{q.cx, q.floorY + 1, q.cz};
+        PlannedRoom c = coreRoom();
+        return new int[]{c.cx, c.floorY + 1, c.cz};
     }
 
     public int roomCount(int tier) {
