@@ -14,6 +14,8 @@
   "block.jginfest.core_carapace": "Core Carapace",
   "block.jginfest.hive_door": "Hive Door",
   "item.jginfest.pheromone_gland": "Pheromone Gland",
+  "block.jginfest.brood_sack": "Brood Sack",
+  "item.jginfest.worker_pupa": "Worker Pupa",
   "block.jginfest.infrastructure_heart": "Hive Heart Node",
   "message.jginfest.heart_destroyed.spire": "The spire's heart bursts. The hive chokes on its own air: its walls mend slowly, nothing takes wing from it and it grows sluggish until the spire regrows.",
   "message.jginfest.heart_destroyed.fungal_garden": "The garden's heart withers. The hive's larders run thin, and it grows more slowly until the beds are replanted.",
