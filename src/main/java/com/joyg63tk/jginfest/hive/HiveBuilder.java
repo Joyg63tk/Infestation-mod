@@ -223,7 +223,11 @@ public final class HiveBuilder {
             set(p, state);
         }
 
-        if (old != null) return;
+        if (old != null) {
+            // The hive evolved and the queen chamber grew: she lays a fresh clutch of brood sacks.
+            if (room.type == RoomType.QUEEN_CHAMBER) new Decor(room, shape, theme).broodSacks();
+            return;
+        }
         Decor d = new Decor(room, shape, theme);
         switch (room.type) {
             case QUEEN_CHAMBER -> d.queen();
@@ -642,15 +646,7 @@ public final class HiveBuilder {
                 else if (q < daisQ + 0.1 && hash(x, floorY, z, 1) < 0.55) set(x, floorY - 1, z, Blocks.HONEY_BLOCK.defaultBlockState());
                 else if (q > 0.38 && q < 0.85 && !inLane(x, z) && hash(x, floorY, z, 2) < 0.16) set(x, floorY, z, egg);
             }
-            // Brood sacks ring the queen's dais: more of them as the hive grows. Breaking one drops Worker Pupae.
-            List<int[]> ring = free(daisQ + 0.1, 0.5);
-            int sacks = 2 + 2 * tier;
-            for (int i = 0; i < sacks; i++) {
-                int[] c = pick(ring);
-                if (c == null) break;
-                ring.remove(c);
-                set(c[0], floorY, c[1], ModBlocks.BROOD_SACK.get().defaultBlockState());
-            }
+            broodSacks();
             // Hives planned before the queen got her own chamber keep the core here, in room 0.
             if (room.id == 0) coreBlock();
             if (tier >= 3) {
@@ -689,6 +685,28 @@ public final class HiveBuilder {
                     for (int dz = -2; dz <= 2; dz++)
                         if ((dx != 0 || dy != 0 || dz != 0) && dx * dx + dy * dy + dz * dz <= 6)
                             set(room.cx + dx, floorY + 1 + dy, room.cz + dz, carapace);
+        }
+
+        /**
+         * Brood sacks ring the queen's dais, 2 + 2 per tier. They are laid when the chamber is built and topped
+         * back up to the tier's count only when the hive evolves (the chamber is enlarged), never in between.
+         * Breaking one drops Worker Pupae.
+         */
+        void broodSacks() {
+            BlockState sack = ModBlocks.BROOD_SACK.get().defaultBlockState();
+            List<int[]> ring = free(0.32, 0.5);
+            int have = 0;
+            for (int[] c : ring) if (get(c[0], floorY, c[1]).is(sack.getBlock())) have++;
+            ring.removeIf(c -> {
+                BlockState at = get(c[0], floorY, c[1]);
+                return !(at.isAir() || at.is(ModBlocks.HIVE_EGG.get()));
+            });
+            for (int i = have; i < 2 + 2 * tier; i++) {
+                int[] c = pick(ring);
+                if (c == null) break;
+                ring.remove(c);
+                set(c[0], floorY, c[1], sack);
+            }
         }
 
         void brood() {
