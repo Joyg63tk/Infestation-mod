@@ -415,9 +415,18 @@ public class HiveCoreBlockEntity extends BlockEntity {
             for (int cx = (t[0] - 8) >> 4; cx <= (t[0] + 8) >> 4; cx++)
                 for (int cz = (t[1] - 8) >> 4; cz <= (t[1] + 8) >> 4; cz++)
                     if (!level.hasChunk(cx, cz)) return built > 0;
+            HivePlan plan = plan();
+            // The main spire already stands over its room: no tower on top of it.
+            if (plan != null && spireRoom >= 0 && spireRoom < plan.rooms.size()) {
+                PlannedRoom sr = plan.rooms.get(spireRoom);
+                if (Math.hypot(sr.cx - t[0], sr.cz - t[1]) < HiveBuilder.SPIRE_REACH + HivePerimeter.TOWER_REACH + 2) {
+                    towersDone++;
+                    setChanged();
+                    return true;
+                }
+            }
             int ground = naturalGroundY(level, t[0], t[1]);
             BoundingBox clip = new BoundingBox(t[0] - 8, ground - 4, t[1] - 8, t[0] + 8, ground + t[2] + 6, t[1] + 8);
-            HivePlan plan = plan();
             // No foundation where a room or tunnel runs close under the tower, so it never fills hive space.
             BoundingBox under = new BoundingBox(t[0] - HivePerimeter.TOWER_REACH, ground - 5, t[1] - HivePerimeter.TOWER_REACH,
                     t[0] + HivePerimeter.TOWER_REACH, ground, t[1] + HivePerimeter.TOWER_REACH);
