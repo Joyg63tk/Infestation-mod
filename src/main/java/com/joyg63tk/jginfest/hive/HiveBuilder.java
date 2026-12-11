@@ -314,6 +314,8 @@ public final class HiveBuilder {
                         set(cx + dx, y, cz + dz, air);
                         continue;
                     }
+                    // The heart is placed last, and never overwritten, so regrowing doesn't count as breaking it.
+                    if (heart != null && dx == 1 && dz == 0 && h == 2) continue;
                     boolean outer = d > r - 1.2;
                     set(cx + dx, y, cz + dz, outer && h % 4 == 0 ? chitin : (outer ? hardened : resin));
                 }
