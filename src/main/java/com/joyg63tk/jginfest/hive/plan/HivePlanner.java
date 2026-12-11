@@ -362,8 +362,10 @@ public final class HivePlanner {
         for (PlannedRoom r : candidates) maxHops = Math.max(maxHops, hops[r.id]);
         int minHops = Math.min(MIN_ENTRANCE_HOPS, maxHops);
         candidates.removeIf(r -> hops[r.id] < minHops);
-        candidates.sort((a, b) -> hops[a.id] != hops[b.id] && Math.abs(hops[a.id] - hops[b.id]) > 1
-                ? Integer.compare(hops[b.id], hops[a.id])
+        // Farthest rooms first, in bands of two hops, shallowest first within a band. (Treating rooms one hop
+        // apart as equal is not transitive and made the sort throw for about 1 hive in 650.)
+        candidates.sort((a, b) -> hops[a.id] / 2 != hops[b.id] / 2
+                ? Integer.compare(hops[b.id] / 2, hops[a.id] / 2)
                 : Integer.compare(depthBelowSurface(a), depthBelowSurface(b)));
         int limit = Math.min(candidates.size(), 8);
         for (int i = 0; i < limit; i++) {
