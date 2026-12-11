@@ -196,6 +196,10 @@ public final class InfestationConfig {
                 "Ids from other mods work; unknown ids are skipped with a warning in the log.").push("infrastructure");
     }
 
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> CORE_NETHER_STARS = BUILDER
+            .comment("Nether stars the hive core drops when it is destroyed, by the hive's tier 1, 2, 3 and 4.",
+                    "Destroying the core ends the hive for good.")
+            .defineList("coreNetherStarsPerTier", List.of(0, 1, 1, 2), () -> 1, o -> o instanceof Integer i && i >= 0);
     public static final ModConfigSpec.ConfigValue<List<? extends Integer>> INFRASTRUCTURE_PER_TIER = BUILDER
             .comment("How many infrastructure structures (economy, military and support) a hive has at tier 1, 2, 3",
                     "and 4, before the hive size multiplier. Tier 4 always has at least one of every type, plus",
