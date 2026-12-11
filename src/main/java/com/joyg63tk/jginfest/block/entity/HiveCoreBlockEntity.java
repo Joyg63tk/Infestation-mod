@@ -9,6 +9,7 @@ import com.joyg63tk.jginfest.hive.InfrastructureType;
 import com.joyg63tk.jginfest.registry.ModBlocks;
 import com.joyg63tk.jginfest.hive.HiveBuilder;
 import com.joyg63tk.jginfest.hive.HiveMaintenance;
+import com.joyg63tk.jginfest.hive.HivePerimeter;
 import com.joyg63tk.jginfest.hive.HivePlanNbt;
 import com.joyg63tk.jginfest.hive.HiveRegistry;
 import com.joyg63tk.jginfest.hive.plan.Box;
@@ -31,6 +32,7 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -73,6 +75,12 @@ public class HiveCoreBlockEntity extends BlockEntity {
     private final List<Integer> hardenQueue = new ArrayList<>();
     /** How far the hardening scan got through the first part in hardenQueue, as a block index in its box. */
     private int hardenCursor;
+    /** Tier 4 perimeter: wall columns built so far (by index), and towers built so far. */
+    private final BitSet perimeterDone = new BitSet();
+    private int towersDone;
+    private boolean perimeterComplete;
+    @Nullable
+    private HivePerimeter perimeter;
     /** The tier the queen chamber was last built at, so growth enlarges it instead of rebuilding it. 0 = not built. */
     private int queenTier;
     /** Next room or tunnel the background repair looks at, as an index into the built parts. */
@@ -158,6 +166,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
         if (time % BUILD_INTERVAL == Math.floorMod(pos.asLong(), BUILD_INTERVAL)) {
             if (!core.queue.isEmpty()) core.buildQueued(serverLevel, 1);
             else if (core.spireTier < core.tier && core.spireUp(serverLevel)) core.buildSpire(serverLevel);
+            else if (core.tier >= 4 && !core.perimeterComplete) core.buildPerimeterStep(serverLevel);
             else if (!core.thickenQueue.isEmpty()) core.thickenNext(serverLevel);
             else if (!core.hardenQueue.isEmpty()) core.hardenStep(serverLevel);
         }
@@ -346,6 +355,63 @@ public class HiveCoreBlockEntity extends BlockEntity {
         return level instanceof ServerLevel serverLevel && !spireUp(serverLevel) ? null : spireTop;
     }
 
+    /** Wall columns built per step (every two seconds). */
+    private static final int PERIMETER_COLUMNS_PER_STEP = 24;
+
+    @Nullable
+    public HivePerimeter perimeter() {
+        HivePlan plan = plan();
+        if (perimeter == null && plan != null) perimeter = new HivePerimeter(plan);
+        return perimeter;
+    }
+
+    /**
+     * Raises the tier 4 fortifications a little at a time: the wall ring first, a few columns per step, then
+     * the towers one by one. Columns whose chunks are not loaded are skipped and picked up on a later pass.
+     */
+    private void buildPerimeterStep(ServerLevel level) {
+        HivePerimeter p = perimeter();
+        if (p == null) {
+            perimeterComplete = true;
+            return;
+        }
+        int built = 0;
+        boolean missed = false;
+        for (int[] c : p.columns) {
+            if (built >= PERIMETER_COLUMNS_PER_STEP) return;
+            if (perimeterDone.get(c[5])) continue;
+            if (!level.hasChunk(c[0] >> 4, c[1] >> 4) || !level.hasChunk(c[2] >> 4, c[3] >> 4)) {
+                missed = true;
+                continue;
+            }
+            int ground = groundY(level, c[0], c[1]);
+            BoundingBox clip = new BoundingBox(Math.min(c[0], c[2]), ground - 4, Math.min(c[1], c[3]),
+                    Math.max(c[0], c[2]), ground + HivePerimeter.WALL_HEIGHT + 4, Math.max(c[1], c[3]));
+            HiveBuilder.runtime(level, clip, tier).buildWallColumn(c[0], c[1], c[2], c[3], ground, c[5], c[4] == 1);
+            perimeterDone.set(c[5]);
+            built++;
+            setChanged();
+        }
+        if (missed) return;
+        if (towersDone < p.towers.size()) {
+            int[] t = p.towers.get(towersDone);
+            for (int cx = (t[0] - 8) >> 4; cx <= (t[0] + 8) >> 4; cx++)
+                for (int cz = (t[1] - 8) >> 4; cz <= (t[1] + 8) >> 4; cz++)
+                    if (!level.hasChunk(cx, cz)) return;
+            // The wall already stands where the tower goes: measure the ground around it, not on top of it.
+            int ground = Math.min(Math.min(groundY(level, t[0] + 7, t[1]), groundY(level, t[0] - 7, t[1])),
+                    Math.min(groundY(level, t[0], t[1] + 7), groundY(level, t[0], t[1] - 7)));
+            BoundingBox clip = new BoundingBox(t[0] - 8, ground - 4, t[1] - 8, t[0] + 8, ground + t[2] + 6, t[1] + 8);
+            HivePlan plan = plan();
+            HiveBuilder.runtime(level, clip, tier).buildTower(t[0], ground, t[1], t[2], plan == null ? 0 : plan.seed + towersDone);
+            towersDone++;
+            setChanged();
+            return;
+        }
+        perimeterComplete = true;
+        setChanged();
+    }
+
     /** Blocks the hardening scan looks at per step. */
     private static final int HARDEN_BUDGET = 16384;
 
@@ -529,6 +595,10 @@ public class HiveCoreBlockEntity extends BlockEntity {
             Box box = code >= 0 ? plan.rooms.get(code).box : plan.tunnels.get(-code - 1).box;
             if (box.inflate(pad).contains(pos.getX(), pos.getY(), pos.getZ())) return true;
         }
+        if (tier >= 4 && (perimeterComplete || !perimeterDone.isEmpty())) {
+            HivePerimeter p = perimeter();
+            if (p != null && p.inWallBand(pos.getX(), pos.getZ()) && pos.getY() > plan.queen().floorY) return true;
+        }
         if (spireTop != null && spireRoom >= 0 && spireRoom < plan.rooms.size()) {
             PlannedRoom room = plan.rooms.get(spireRoom);
             int reach = HiveBuilder.SPIRE_REACH;
@@ -580,6 +650,9 @@ public class HiveCoreBlockEntity extends BlockEntity {
         tag.putIntArray("ThickenQueue", thickenQueue.stream().mapToInt(Integer::intValue).toArray());
         tag.putIntArray("HardenQueue", hardenQueue.stream().mapToInt(Integer::intValue).toArray());
         tag.putInt("HardenCursor", hardenCursor);
+        tag.putLongArray("PerimeterDone", perimeterDone.toLongArray());
+        tag.putInt("TowersDone", towersDone);
+        tag.putBoolean("PerimeterComplete", perimeterComplete);
         tag.putInt("QueenTier", queenTier);
         tag.putInt("RepairCursor", repairCursor);
         tag.putBoolean("ClosingDoors", closingDoors);
@@ -603,6 +676,11 @@ public class HiveCoreBlockEntity extends BlockEntity {
         hardenQueue.clear();
         for (int code : tag.getIntArray("HardenQueue")) hardenQueue.add(code);
         hardenCursor = tag.getInt("HardenCursor");
+        perimeterDone.clear();
+        perimeterDone.or(BitSet.valueOf(tag.getLongArray("PerimeterDone")));
+        towersDone = tag.getInt("TowersDone");
+        perimeterComplete = tag.getBoolean("PerimeterComplete");
+        perimeter = null;
         // Hives saved before queenTier existed: their queen chamber stands at the current tier unless queued.
         queenTier = tag.contains("QueenTier") ? tag.getInt("QueenTier") : (queue.contains(0) ? 0 : tier);
         repairCursor = tag.getInt("RepairCursor");

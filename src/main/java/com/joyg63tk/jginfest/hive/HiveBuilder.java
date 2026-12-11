@@ -258,7 +258,7 @@ public final class HiveBuilder {
     // ------------------------------------------------------------------ surface spire
 
     /** Height of the surface spire above ground at tiers 1 to 4. */
-    public static final int[] SPIRE_HEIGHT = {8, 13, 19, 26};
+    public static final int[] SPIRE_HEIGHT = {8, 13, 19, 34};
     /** Radius of the spire at its base at tiers 1 to 4. */
     private static final int[] SPIRE_RADIUS = {2, 2, 3, 3};
     /** How far the spire and its mound reach from the shaft, at the largest tier. */
@@ -340,6 +340,68 @@ public final class HiveBuilder {
         set(cx, top + 1, cz, air);
         if (heart != null) set(cx + 1, groundY + 2, cz, heart);
         return new BlockPos(cx, top + 1, cz);
+    }
+
+    // ------------------------------------------------------------------ tier 4 perimeter
+
+    /**
+     * One column of the tier 4 perimeter wall: chitin on the outer face, hardened resin behind it, sunk three
+     * blocks into the ground. Gate columns hold hive doors up to the gate's height. The top undulates a little
+     * and every few columns carries a chitin spike, so the wall reads as grown, not built. Blocks that hold
+     * something (chests, furnaces) are left alone.
+     */
+    public void buildWallColumn(int x, int z, int ix, int iz, int groundY, int index, boolean gate) {
+        int top = groundY + HivePerimeter.WALL_HEIGHT + (int) Math.round(1.5 * Math.sin(index * 0.11));
+        BlockState door = HiveWallBlock.withTier(ModBlocks.HIVE_DOOR.get().defaultBlockState(), tier);
+        for (int y = groundY - 3; y <= top; y++) {
+            boolean doorway = gate && y > groundY && y <= groundY + HivePerimeter.GATE_HEIGHT;
+            boolean sill = gate && y == groundY;
+            setWall(x, y, z, doorway ? door : sill ? resin : chitin);
+            if (ix != x || iz != z) setWall(ix, y, iz, doorway ? door : sill ? resin : hardened);
+        }
+        if (index % 4 == 0) {
+            setWall(x, top + 1, z, chitin);
+            if (index % 8 == 0) setWall(x, top + 2, z, chitin);
+        }
+    }
+
+    private void setWall(int x, int y, int z, BlockState state) {
+        probe.set(x, y, z);
+        if (level.getBlockEntity(probe) != null) return;
+        set(x, y, z, state);
+    }
+
+    /**
+     * A spire-like tower on the perimeter wall: solid, tapering, ribbed with chitin, with a ring of spikes at
+     * the top. Taller than the wall, so a fortress shows several spires on the skyline.
+     */
+    public void buildTower(int cx, int groundY, int cz, int height, long seed) {
+        double phase = (seed & 0xFFFF) / 65536.0 * Math.PI * 2;
+        int base = 4;
+        for (int h = -3; h <= height; h++) {
+            int y = groundY + h;
+            double frac = Math.max(0, h) / (double) (height + 1);
+            double r = Math.max(1.0, base * Math.pow(1 - frac, 0.6) + 0.5 + 0.4 * Math.sin(h * 0.7 + phase));
+            int ri = (int) Math.ceil(r);
+            for (int dx = -ri; dx <= ri; dx++) {
+                for (int dz = -ri; dz <= ri; dz++) {
+                    double d = Math.sqrt(dx * dx + dz * dz);
+                    if (d > r) continue;
+                    boolean outer = d > r - 1.2;
+                    setWall(cx + dx, y, cz + dz, outer && (h % 4 == 0 || d > r - 0.5) ? chitin : hardened);
+                }
+            }
+        }
+        int top = groundY + height;
+        for (int k = 0; k < 6; k++) {
+            double a = phase + k * Math.PI / 3;
+            for (int step = 1; step <= 4; step++) {
+                double out = 1.5 + step * 0.7;
+                setWall(cx + (int) Math.round(Math.cos(a) * out), top - 2 + step, cz + (int) Math.round(Math.sin(a) * out), chitin);
+            }
+        }
+        setWall(cx, top + 1, cz, chitin);
+        setWall(cx, top + 2, cz, chitin);
     }
 
     /** Extra wall layers outside a room or tunnel: one at tier 3, two at tier 4. Interiors keep their size. */
