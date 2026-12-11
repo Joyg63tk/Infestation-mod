@@ -196,6 +196,11 @@ public final class InfestationConfig {
                 "Ids from other mods work; unknown ids are skipped with a warning in the log.").push("infrastructure");
     }
 
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> INFRASTRUCTURE_PER_TIER = BUILDER
+            .comment("How many infrastructure structures (economy, military and support) a hive has at tier 1, 2, 3",
+                    "and 4, before the hive size multiplier. Tier 4 always has at least one of every type, plus",
+                    "duplicates up to this count. Not used yet: only the spire is built so far.")
+            .defineList("structuresPerTier", List.of(2, 4, 7, 14), () -> 2, o -> o instanceof Integer i && i >= 1);
     public static final ModConfigSpec.ConfigValue<List<? extends Integer>> INFRASTRUCTURE_LOOT_ROLLS = BUILDER
             .comment("How many entries a heart drops when its hive is tier 1, 2, 3 and 4. Higher tiers pay more.")
             .defineList("lootRollsPerTier", List.of(2, 3, 4, 5), () -> 2, o -> o instanceof Integer i && i >= 0);
