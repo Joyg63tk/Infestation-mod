@@ -205,7 +205,8 @@ public final class InfestationConfig {
             .comment("How many entries a heart drops when its hive is tier 1, 2, 3 and 4. Higher tiers pay more.")
             .defineList("lootRollsPerTier", List.of(2, 3, 4, 5), () -> 2, o -> o instanceof Integer i && i >= 0);
     public static final ModConfigSpec.ConfigValue<List<? extends String>> LOOT_SPIRE = stringList("spire", List.of(
-            "jginfest:chitin_plating,3,2,4", "jginfest:hive_resin,3,4,8", "jginfest:pheromone_gland,1,1,1"));
+            "jginfest:chitin_plating,3,2,4", "jginfest:hive_resin,3,4,8", "jginfest:pheromone_gland,1,1,1",
+            "minecraft:phantom_membrane,2,1,2"));
     public static final ModConfigSpec.ConfigValue<List<? extends String>> LOOT_FUNGAL_GARDEN = stringList("fungal_garden", List.of(
             "minecraft:nether_wart,4,2,5", "minecraft:crimson_fungus,3,1,3", "minecraft:warped_fungus,3,1,3",
             "minecraft:crimson_nylium,2,1,3", "minecraft:warped_nylium,2,1,3", "minecraft:weeping_vines,2,2,4",
@@ -214,7 +215,8 @@ public final class InfestationConfig {
             "minecraft:beetroot,2,2,5", "minecraft:sweet_berries,2,2,6", "minecraft:melon_slice,1,3,6",
             "minecraft:pumpkin,1,1,2", "minecraft:sugar_cane,1,2,5"));
     public static final ModConfigSpec.ConfigValue<List<? extends String>> LOOT_CLUTCH_MOUND = stringList("clutch_mound", List.of(
-            "jginfest:hive_egg,3,1,3", "jginfest:pheromone_gland,2,1,1", "minecraft:string,3,2,6", "minecraft:slime_ball,1,1,2"));
+            "jginfest:hive_egg,3,1,3", "jginfest:pheromone_gland,2,1,1", "minecraft:string,3,2,6", "minecraft:slime_ball,1,1,2",
+            "minecraft:bone,3,2,5", "minecraft:rotten_flesh,2,2,4", "minecraft:spider_eye,1,1,2"));
     public static final ModConfigSpec.ConfigValue<List<? extends String>> LOOT_MINERAL_DIGESTER = stringList("mineral_digester", List.of(
             "minecraft:quartz,4,4,10", "minecraft:gold_nugget,4,6,14", "minecraft:blackstone,3,4,8",
             "minecraft:magma_block,2,2,4", "minecraft:glowstone_dust,2,3,8", "minecraft:netherite_scrap,1,1,1"));
@@ -226,6 +228,19 @@ public final class InfestationConfig {
     public static final ModConfigSpec.ConfigValue<List<? extends String>> LOOT_SATELLITE_BURROW = stringList("satellite_burrow", List.of(
             "jginfest:hive_resin,3,4,8", "minecraft:bone,2,2,5", "minecraft:rotten_flesh,2,2,5", "minecraft:coal,2,2,6",
             "jginfest:pheromone_gland,1,1,1"));
+    // Military structures. With vanilla monsters switched off, these are where their drops come from.
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> LOOT_ACID_VAT = stringList("acid_vat", List.of(
+            "minecraft:slime_ball,4,2,5", "minecraft:spider_eye,3,1,3", "minecraft:fermented_spider_eye,1,1,1",
+            "minecraft:slime_block,1,1,1", "jginfest:hive_resin,2,3,6"));
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> LOOT_SAPPER_WARREN = stringList("sapper_warren", List.of(
+            "minecraft:gunpowder,4,2,6", "minecraft:flint,2,2,5", "minecraft:bone,2,2,4", "minecraft:tnt,1,1,1",
+            "minecraft:iron_nugget,2,3,8"));
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> LOOT_MOTH_ROOST = stringList("moth_roost", List.of(
+            "minecraft:ender_pearl,3,1,2", "minecraft:phantom_membrane,3,1,3", "minecraft:string,2,2,5",
+            "minecraft:glowstone_dust,2,2,5", "minecraft:breeze_rod,1,1,1"));
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> LOOT_MANTIS_SANCTUM = stringList("mantis_sanctum", List.of(
+            "minecraft:ender_pearl,3,2,4", "minecraft:bone,3,3,6", "minecraft:coal,2,2,5",
+            "minecraft:wither_skeleton_skull,1,1,1", "minecraft:shulker_shell,1,1,2", "minecraft:totem_of_undying,1,1,1"));
 
     static {
         BUILDER.pop(); // infrastructure
@@ -241,6 +256,10 @@ public final class InfestationConfig {
             case HEAT_INCUBATOR -> LOOT_HEAT_INCUBATOR.get();
             case SCENT_PYLON -> LOOT_SCENT_PYLON.get();
             case SATELLITE_BURROW -> LOOT_SATELLITE_BURROW.get();
+            case ACID_VAT -> LOOT_ACID_VAT.get();
+            case SAPPER_WARREN -> LOOT_SAPPER_WARREN.get();
+            case MOTH_ROOST -> LOOT_MOTH_ROOST.get();
+            case MANTIS_SANCTUM -> LOOT_MANTIS_SANCTUM.get();
         };
     }
 

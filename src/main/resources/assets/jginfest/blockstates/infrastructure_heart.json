@@ -20,6 +20,18 @@
     },
     "type=satellite_burrow": {
       "model": "jginfest:block/infrastructure_heart"
+    },
+    "type=acid_vat": {
+      "model": "jginfest:block/infrastructure_heart"
+    },
+    "type=sapper_warren": {
+      "model": "jginfest:block/infrastructure_heart"
+    },
+    "type=moth_roost": {
+      "model": "jginfest:block/infrastructure_heart"
+    },
+    "type=mantis_sanctum": {
+      "model": "jginfest:block/infrastructure_heart"
     }
   }
 }
