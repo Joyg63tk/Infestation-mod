@@ -1,6 +1,15 @@
 {
   "variants": {
-    "": {
+    "tier=1": {
+      "model": "jginfest:block/hardened_resin"
+    },
+    "tier=2": {
+      "model": "jginfest:block/hardened_resin"
+    },
+    "tier=3": {
+      "model": "jginfest:block/hardened_resin"
+    },
+    "tier=4": {
       "model": "jginfest:block/hardened_resin"
     }
   }

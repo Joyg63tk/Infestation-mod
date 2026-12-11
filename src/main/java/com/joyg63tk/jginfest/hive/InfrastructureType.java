@@ -18,8 +18,8 @@ public enum InfrastructureType implements StringRepresentable {
     CLUTCH_MOUND("clutch_mound", 1, 1.0),
     /** Breaks stone down into Nether minerals. Down: the mineral stockpile stops refilling. */
     MINERAL_DIGESTER("mineral_digester", 2, 1.0),
-    /** Lava-warmed brood for fire-adapted arthropods. Down: fire defenders stop hatching. */
-    HEAT_INCUBATOR("heat_incubator", 3, 1.0),
+    /** Lava-warmed brood for fire-adapted arthropods. Down: fire defenders stop hatching. From tier 2, so blaze powder is reachable early. */
+    HEAT_INCUBATOR("heat_incubator", 2, 1.0),
     /** Pheromone towers around the territory. Down: the hive notices attacks late and raids are delayed. */
     SCENT_PYLON("scent_pylon", 3, 1.0),
     /** Outpost toward the next spread site. Down: spreading pauses. */

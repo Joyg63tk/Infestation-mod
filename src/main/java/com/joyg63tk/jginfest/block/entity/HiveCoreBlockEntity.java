@@ -2,6 +2,7 @@ package com.joyg63tk.jginfest.block.entity;
 
 import com.joyg63tk.jginfest.Infestation;
 import com.joyg63tk.jginfest.InfestationConfig;
+import com.joyg63tk.jginfest.block.HiveWallBlock;
 import com.joyg63tk.jginfest.block.InfrastructureHeartBlock;
 import com.joyg63tk.jginfest.hive.HiveAwake;
 import com.joyg63tk.jginfest.hive.InfrastructureType;
@@ -22,6 +23,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -67,6 +69,10 @@ public class HiveCoreBlockEntity extends BlockEntity {
     private final List<Integer> queue = new ArrayList<>();
     /** Built parts still to be wrapped in the extra wall layers of a higher tier. */
     private final List<Integer> thickenQueue = new ArrayList<>();
+    /** Built parts whose walls and doors still carry an older tier, to be hardened to the current one. */
+    private final List<Integer> hardenQueue = new ArrayList<>();
+    /** How far the hardening scan got through the first part in hardenQueue, as a block index in its box. */
+    private int hardenCursor;
     /** The tier the queen chamber was last built at, so growth enlarges it instead of rebuilding it. 0 = not built. */
     private int queenTier;
     /** Next room or tunnel the background repair looks at, as an index into the built parts. */
@@ -153,6 +159,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
             if (!core.queue.isEmpty()) core.buildQueued(serverLevel, 1);
             else if (core.spireTier < core.tier && core.spireUp(serverLevel)) core.buildSpire(serverLevel);
             else if (!core.thickenQueue.isEmpty()) core.thickenNext(serverLevel);
+            else if (!core.hardenQueue.isEmpty()) core.hardenStep(serverLevel);
         }
         if (time % REPAIR_INTERVAL == Math.floorMod(pos.asLong(), REPAIR_INTERVAL)) {
             core.repairStep(serverLevel);
@@ -339,6 +346,49 @@ public class HiveCoreBlockEntity extends BlockEntity {
         return level instanceof ServerLevel serverLevel && !spireUp(serverLevel) ? null : spireTop;
     }
 
+    /** Blocks the hardening scan looks at per step. */
+    private static final int HARDEN_BUDGET = 16384;
+
+    /**
+     * Raises walls and doors in one part to the hive's tier, a slice of the part's box per call, so old rooms
+     * get as hard to break as new ones.
+     */
+    private void hardenStep(ServerLevel level) {
+        HivePlan plan = plan();
+        if (plan == null) {
+            hardenQueue.clear();
+            return;
+        }
+        int code = hardenQueue.get(0);
+        Box box = (code >= 0 ? plan.rooms.get(code).box : plan.tunnels.get(-code - 1).box).inflate(HiveBuilder.extraLayers(4));
+        if (!loaded(level, box)) {
+            hardenQueue.add(hardenQueue.remove(0)); // try the others first
+            hardenCursor = 0;
+            return;
+        }
+        int sx = box.maxX() - box.minX() + 1, sy = box.maxY() - box.minY() + 1, sz = box.maxZ() - box.minZ() + 1;
+        long volume = (long) sx * sy * sz;
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        long end = Math.min(volume, (long) hardenCursor + HARDEN_BUDGET);
+        for (long i = hardenCursor; i < end; i++) {
+            int x = box.minX() + (int) (i % sx);
+            int z = box.minZ() + (int) ((i / sx) % sz);
+            int y = box.minY() + (int) (i / ((long) sx * sz));
+            p.set(x, y, z);
+            BlockState state = level.getBlockState(p);
+            if (state.hasProperty(HiveWallBlock.TIER) && state.getValue(HiveWallBlock.TIER) < tier) {
+                level.setBlock(p, state.setValue(HiveWallBlock.TIER, tier), Block.UPDATE_CLIENTS);
+            }
+        }
+        if (end >= volume) {
+            hardenQueue.remove(0);
+            hardenCursor = 0;
+        } else {
+            hardenCursor = (int) end;
+        }
+        setChanged();
+    }
+
     static boolean loaded(ServerLevel level, Box box) {
         box = box.inflate(HiveBuilder.extraLayers(4));
         for (int cx = box.minX() >> 4; cx <= box.maxX() >> 4; cx++)
@@ -370,6 +420,8 @@ public class HiveCoreBlockEntity extends BlockEntity {
         if (HiveBuilder.extraLayers(tier) > 0) {
             for (int code : standing) if (code != 0 && !queue.contains(code) && !thickenQueue.contains(code)) thickenQueue.add(code);
         }
+        // Walls and doors already standing harden to the new tier.
+        for (int code : standing) if (code != 0 && !queue.contains(code) && !hardenQueue.contains(code)) hardenQueue.add(code);
         targetCache.clear();
         if (level instanceof ServerLevel serverLevel) {
             HiveRegistry.Record record = HiveRegistry.get(serverLevel).ensure(worldPosition, tier);
@@ -422,7 +474,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
             Set<Integer> builtSet = new HashSet<>(built);
             final int part = code;
             HiveMaintenance.Targets targets = targetCache.computeIfAbsent(part, c -> HiveMaintenance.targets(plan, tier, c, builtSet));
-            placed = HiveMaintenance.repair(level, targets, budget);
+            placed = HiveMaintenance.repair(level, targets, tier, budget);
         }
         if (placed < budget) {
             if (fromDamage) damaged.remove(code);
@@ -443,15 +495,19 @@ public class HiveCoreBlockEntity extends BlockEntity {
     }
 
     /**
-     * A player (or an explosion) attacked the hive. The hive counts as discovered and remembers the attacker;
-     * hives of tier 2 and up seal their tunnels with doors.
+     * A player (or an explosion) attacked the hive. The hive counts as discovered and remembers the attacker,
+     * whose grudge grows by {@code grudge} (raids will be launched from it); hives of tier 2 and up seal their
+     * tunnels with doors.
      */
-    public void onAttacked(ServerLevel level, @Nullable UUID attacker) {
+    public void onAttacked(ServerLevel level, @Nullable UUID attacker, int grudge) {
         HiveRegistry registry = HiveRegistry.get(level);
         HiveRegistry.Record record = registry.ensure(worldPosition, tier);
         record.discovered = true;
         record.lastAttack = level.getGameTime();
-        if (attacker != null) record.attackers.add(attacker);
+        if (attacker != null) {
+            record.attackers.add(attacker);
+            record.grudge.merge(attacker, grudge, Integer::sum);
+        }
         registry.setDirty();
         if (tier < 2 || !InfestationConfig.CLOSE_DOORS.get()) return;
         closeDoors(level);
@@ -522,6 +578,8 @@ public class HiveCoreBlockEntity extends BlockEntity {
         tag.putInt("Tier", tier);
         tag.putIntArray("Queue", queue.stream().mapToInt(Integer::intValue).toArray());
         tag.putIntArray("ThickenQueue", thickenQueue.stream().mapToInt(Integer::intValue).toArray());
+        tag.putIntArray("HardenQueue", hardenQueue.stream().mapToInt(Integer::intValue).toArray());
+        tag.putInt("HardenCursor", hardenCursor);
         tag.putInt("QueenTier", queenTier);
         tag.putInt("RepairCursor", repairCursor);
         tag.putBoolean("ClosingDoors", closingDoors);
@@ -542,6 +600,9 @@ public class HiveCoreBlockEntity extends BlockEntity {
         for (int code : tag.getIntArray("Queue")) queue.add(code);
         thickenQueue.clear();
         for (int code : tag.getIntArray("ThickenQueue")) thickenQueue.add(code);
+        hardenQueue.clear();
+        for (int code : tag.getIntArray("HardenQueue")) hardenQueue.add(code);
+        hardenCursor = tag.getInt("HardenCursor");
         // Hives saved before queenTier existed: their queen chamber stands at the current tier unless queued.
         queenTier = tag.contains("QueenTier") ? tag.getInt("QueenTier") : (queue.contains(0) ? 0 : tier);
         repairCursor = tag.getInt("RepairCursor");

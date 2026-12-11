@@ -3,6 +3,7 @@ package com.joyg63tk.jginfest.registry;
 import com.joyg63tk.jginfest.block.HiveCoreBlock;
 import com.joyg63tk.jginfest.block.HiveDoorBlock;
 import com.joyg63tk.jginfest.block.HiveEggBlock;
+import com.joyg63tk.jginfest.block.HiveWallBlock;
 import com.joyg63tk.jginfest.block.InfrastructureHeartBlock;
 import com.joyg63tk.jginfest.block.ResinCocoonBlock;
 import net.minecraft.world.level.block.Block;
@@ -26,12 +27,12 @@ public final class ModBlocks {
     public static final DeferredBlock<Block> HIVE_RESIN = ModRegistries.BLOCKS.register("hive_resin",
             () -> new Block(hive(MapColor.TERRACOTTA_BROWN).strength(1.0f, 3.0f).sound(SoundType.MUD)));
     /** Room and tunnel walls. */
-    public static final DeferredBlock<Block> HARDENED_RESIN = ModRegistries.BLOCKS.register("hardened_resin",
-            () -> new Block(hive(MapColor.COLOR_BROWN).strength(WALL_HARDNESS, 600.0f).sound(SoundType.MUD_BRICKS)
+    public static final DeferredBlock<HiveWallBlock> HARDENED_RESIN = ModRegistries.BLOCKS.register("hardened_resin",
+            () -> new HiveWallBlock(hive(MapColor.COLOR_BROWN).strength(WALL_HARDNESS, 600.0f).sound(SoundType.MUD_BRICKS)
                     .requiresCorrectToolForDrops()));
     /** Outer wall layer of tier 3 and 4 hives. */
-    public static final DeferredBlock<Block> CHITIN_PLATING = ModRegistries.BLOCKS.register("chitin_plating",
-            () -> new Block(hive(MapColor.COLOR_BLACK).strength(WALL_HARDNESS, 600.0f).sound(SoundType.BONE_BLOCK)
+    public static final DeferredBlock<HiveWallBlock> CHITIN_PLATING = ModRegistries.BLOCKS.register("chitin_plating",
+            () -> new HiveWallBlock(hive(MapColor.COLOR_BLACK).strength(WALL_HARDNESS, 600.0f).sound(SoundType.BONE_BLOCK)
                     .requiresCorrectToolForDrops()));
     /** Bioluminescent pod set into ceilings and walls. */
     public static final DeferredBlock<Block> LUMEN_POD = ModRegistries.BLOCKS.register("lumen_pod",

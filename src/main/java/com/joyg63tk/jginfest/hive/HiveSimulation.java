@@ -8,7 +8,10 @@ import com.joyg63tk.jginfest.hive.plan.HivePlanner;
 import com.joyg63tk.jginfest.hive.plan.PlannerSettings;
 import com.joyg63tk.jginfest.registry.ModBlocks;
 import com.joyg63tk.jginfest.world.HiveStructure;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
@@ -88,6 +91,7 @@ public final class HiveSimulation {
                     record.growth -= need;
                     record.tier++;
                     if (core != null) core.grow();
+                    announceEvolution(level, record);
                     if (record.tier == 3) record.lastSpread = registry.clock();
                 }
             }
@@ -99,6 +103,17 @@ public final class HiveSimulation {
             }
         }
         registry.setDirty();
+    }
+
+    /** Every player on the server hears it when a hive grows: the danger is rising somewhere. */
+    private static void announceEvolution(ServerLevel level, HiveRegistry.Record record) {
+        if (!InfestationConfig.ANNOUNCE_HIVE_EVOLUTION.get()) return;
+        MutableComponent message = Component.translatable("message.jginfest.hive_evolved." + Math.min(4, record.tier));
+        if (InfestationConfig.ANNOUNCE_HIVE_LOCATION.get()) {
+            int x = Math.round(record.core.getX() / 100f) * 100, z = Math.round(record.core.getZ() / 100f) * 100;
+            message.append(Component.translatable("message.jginfest.hive_evolved.location", x, z));
+        }
+        level.getServer().getPlayerList().broadcastSystemMessage(message.withStyle(ChatFormatting.DARK_PURPLE), false);
     }
 
     private static long daysForTier(int tier) {

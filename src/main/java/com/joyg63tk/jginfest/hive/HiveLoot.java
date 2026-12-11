@@ -121,6 +121,31 @@ public final class HiveLoot {
         return null;
     }
 
+    /**
+     * What a structure's heart drops: as many picks from the structure's config list as the hive's tier allows
+     * (lootRollsPerTier).
+     */
+    public static List<ItemStack> infrastructureDrops(InfrastructureType type, int tier, Random rnd) {
+        List<Mineral> entries = new ArrayList<>();
+        for (String raw : InfestationConfig.infrastructureLoot(type)) {
+            Mineral m = parseMineral(raw);
+            if (m != null) entries.add(m);
+        }
+        List<? extends Integer> rollsPerTier = InfestationConfig.INFRASTRUCTURE_LOOT_ROLLS.get();
+        int rolls = rollsPerTier.isEmpty() ? 2 : rollsPerTier.get(Math.max(0, Math.min(tier, rollsPerTier.size()) - 1));
+        List<ItemStack> out = new ArrayList<>();
+        for (int i = 0; i < rolls; i++) {
+            Mineral m = pickWeighted(entries, Mineral::weight, rnd);
+            if (m == null) break;
+            Item item = m.isBlock() ? m.blocks().get(rnd.nextInt(m.blocks().size())).asItem()
+                    : m.items().get(rnd.nextInt(m.items().size()));
+            if (item == Items.AIR) continue;
+            int count = m.min() + rnd.nextInt(m.max() - m.min() + 1);
+            out.add(new ItemStack(item, Math.min(count, item.getDefaultMaxStackSize())));
+        }
+        return out;
+    }
+
     public static ItemStack stackOf(Mineral m, Random rnd) {
         Item item = m.items().get(rnd.nextInt(m.items().size()));
         int count = m.min() + rnd.nextInt(m.max() - m.min() + 1);

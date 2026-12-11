@@ -1,6 +1,7 @@
 package com.joyg63tk.jginfest.hive;
 
 import com.joyg63tk.jginfest.InfestationConfig;
+import com.joyg63tk.jginfest.block.HiveWallBlock;
 import com.joyg63tk.jginfest.block.ResinCocoonBlock;
 import com.joyg63tk.jginfest.block.entity.ResinCocoonBlockEntity;
 import com.joyg63tk.jginfest.hive.plan.Door;
@@ -58,8 +59,9 @@ public final class HiveBuilder {
 
     private final BlockState air = Blocks.AIR.defaultBlockState();
     private final BlockState resin = ModBlocks.HIVE_RESIN.get().defaultBlockState();
-    private final BlockState hardened = ModBlocks.HARDENED_RESIN.get().defaultBlockState();
-    private final BlockState chitin = ModBlocks.CHITIN_PLATING.get().defaultBlockState();
+    /** Walls carry the hive's tier, which sets how hard they are to break. */
+    private final BlockState hardened;
+    private final BlockState chitin;
     /** The hive's light source. Kept scarce so hives stay dim. */
     private final BlockState light = Blocks.SHROOMLIGHT.defaultBlockState();
     private final BlockState egg = ModBlocks.HIVE_EGG.get().defaultBlockState();
@@ -73,6 +75,8 @@ public final class HiveBuilder {
         this.level = level;
         this.clip = clip;
         this.tier = Math.max(1, Math.min(4, tier));
+        this.hardened = HiveWallBlock.withTier(ModBlocks.HARDENED_RESIN.get().defaultBlockState(), this.tier);
+        this.chitin = HiveWallBlock.withTier(ModBlocks.CHITIN_PLATING.get().defaultBlockState(), this.tier);
     }
 
     /** Players and mobs standing in the build area: no solid block is placed inside them. Empty at world generation. */
@@ -273,7 +277,7 @@ public final class HiveBuilder {
     public BlockPos buildSpire(PlannedRoom room, int groundY, long seed, @Nullable BlockState heart) {
         int cx = room.cx, cz = room.cz;
         int roomTop = room.floorY + room.innerHeight - 1;
-        BlockState door = ModBlocks.HIVE_DOOR.get().defaultBlockState();
+        BlockState door = HiveWallBlock.withTier(ModBlocks.HIVE_DOOR.get().defaultBlockState(), tier);
         // The shaft: an air vent in a ring of hardened resin, closed off from the room by a hive door.
         for (int y = roomTop + 1; y <= groundY; y++) {
             set(cx, y, cz, y == roomTop + 1 ? door : air);

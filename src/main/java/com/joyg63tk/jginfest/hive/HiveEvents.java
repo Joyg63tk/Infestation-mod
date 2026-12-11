@@ -3,6 +3,7 @@ package com.joyg63tk.jginfest.hive;
 import com.joyg63tk.jginfest.Infestation;
 import com.joyg63tk.jginfest.InfestationConfig;
 import com.joyg63tk.jginfest.block.entity.HiveCoreBlockEntity;
+import com.joyg63tk.jginfest.registry.ModBlocks;
 import com.joyg63tk.jginfest.registry.ModItems;
 import com.joyg63tk.jginfest.registry.ModTags;
 import net.minecraft.core.BlockPos;
@@ -12,9 +13,11 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 
@@ -25,6 +28,13 @@ import java.util.UUID;
 /** Game events: attacks on hives (breaking or blowing up hive blocks), and pheromone glands dropped by arthropods. */
 @EventBusSubscriber(modid = Infestation.MODID)
 public final class HiveEvents {
+    /** Grudge per hive block broken. */
+    private static final int GRUDGE_BLOCK = 1;
+    /** Grudge per structure heart destroyed: farming structures still angers the hive. */
+    private static final int GRUDGE_HEART = 5;
+    /** Grudge per hit on a hive member (killing members will add more once mobs exist). */
+    private static final int GRUDGE_MEMBER_HIT = 1;
+
     private HiveEvents() {}
 
     /** A player breaking any hive block attacks the hive it belongs to. */
@@ -34,7 +44,7 @@ public final class HiveEvents {
         if (!event.getState().is(ModTags.HIVE_BLOCKS)) return;
         for (HiveCoreBlockEntity core : HiveCoreBlockEntity.coresContaining(level, event.getPos())) {
             core.markDamaged(event.getPos());
-            core.onAttacked(level, event.getPlayer().getUUID());
+            core.onAttacked(level, event.getPlayer().getUUID(), grudgeFor(event.getState()));
         }
     }
 
@@ -47,6 +57,8 @@ public final class HiveEvents {
         if (hit.isEmpty()) return;
         LivingEntity source = event.getExplosion().getIndirectSourceEntity();
         UUID attacker = source instanceof Player player ? player.getUUID() : null;
+        int grudge = 0;
+        for (BlockPos pos : hit) grudge += grudgeFor(level.getBlockState(pos));
         BlockPos center = hit.get(0);
         for (HiveCoreBlockEntity core : HiveCoreBlockEntity.loadedCores(level)) {
             if (core.getBlockPos().distManhattan(center) > 1024) continue;
@@ -57,7 +69,25 @@ public final class HiveEvents {
                     attacked = true;
                 }
             }
-            if (attacked) core.onAttacked(level, attacker);
+            if (attacked) core.onAttacked(level, attacker, grudge);
+        }
+    }
+
+    /** Grudge for breaking a hive block: a structure's heart counts five times a wall block. */
+    private static int grudgeFor(BlockState state) {
+        return state.is(ModBlocks.INFRASTRUCTURE_HEART.get()) ? GRUDGE_HEART : GRUDGE_BLOCK;
+    }
+
+    /**
+     * A player hurting a hive member inside its hive wakes the hive: its defenders fought back, so the war is on.
+     */
+    @SubscribeEvent
+    public static void onMemberHurt(LivingIncomingDamageEvent event) {
+        LivingEntity target = event.getEntity();
+        if (!(target.level() instanceof ServerLevel level) || !target.getType().is(ModTags.HIVE_MEMBERS)) return;
+        if (!(event.getSource().getEntity() instanceof Player player)) return;
+        for (HiveCoreBlockEntity core : HiveCoreBlockEntity.coresContaining(level, target.blockPosition())) {
+            core.onAttacked(level, player.getUUID(), GRUDGE_MEMBER_HIT);
         }
     }
 

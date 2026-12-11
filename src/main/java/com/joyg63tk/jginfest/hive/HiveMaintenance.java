@@ -1,6 +1,7 @@
 package com.joyg63tk.jginfest.hive;
 
 import com.joyg63tk.jginfest.block.HiveDoorBlock;
+import com.joyg63tk.jginfest.block.HiveWallBlock;
 import com.joyg63tk.jginfest.hive.plan.Door;
 import com.joyg63tk.jginfest.hive.plan.HiveGeometry;
 import com.joyg63tk.jginfest.hive.plan.HiveGeometry.RoomShape;
@@ -103,9 +104,9 @@ public final class HiveMaintenance {
      *
      * @return how many blocks were placed
      */
-    public static int repair(ServerLevel level, Targets targets, int budget) {
+    public static int repair(ServerLevel level, Targets targets, int tier, int budget) {
         BlockState floor = ModBlocks.HIVE_RESIN.get().defaultBlockState();
-        BlockState wall = ModBlocks.HARDENED_RESIN.get().defaultBlockState();
+        BlockState wall = HiveWallBlock.withTier(ModBlocks.HARDENED_RESIN.get().defaultBlockState(), tier);
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         int placed = 0;
         long[] positions = targets.positions();
@@ -176,7 +177,7 @@ public final class HiveMaintenance {
      * @return true if every opening was reached (none had its chunk unloaded)
      */
     public static boolean closeDoors(ServerLevel level, HivePlan plan, int tier, Set<Integer> built) {
-        BlockState open = ModBlocks.HIVE_DOOR.get().defaultBlockState().setValue(HiveDoorBlock.OPEN, true);
+        BlockState open = HiveWallBlock.withTier(ModBlocks.HIVE_DOOR.get().defaultBlockState(), tier).setValue(HiveDoorBlock.OPEN, true);
         boolean complete = true;
         for (int[] site : doorSites(plan, tier, built)) {
             List<BlockPos> cells = doorBlocks(plan, tier, site[0], site[1]);

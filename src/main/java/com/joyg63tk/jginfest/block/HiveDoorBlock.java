@@ -48,7 +48,7 @@ public class HiveDoorBlock extends Block {
 
     public HiveDoorBlock(Properties properties) {
         super(properties);
-        registerDefaultState(stateDefinition.any().setValue(OPEN, false).setValue(RIPPLE, false));
+        registerDefaultState(stateDefinition.any().setValue(OPEN, false).setValue(RIPPLE, false).setValue(HiveWallBlock.TIER, 1));
     }
 
     @Override
@@ -58,7 +58,13 @@ public class HiveDoorBlock extends Block {
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(OPEN, RIPPLE);
+        builder.add(OPEN, RIPPLE, HiveWallBlock.TIER);
+    }
+
+    /** Closed doors harden with the hive's tier, like its walls. */
+    @Override
+    protected float getDestroyProgress(BlockState state, Player player, BlockGetter level, BlockPos pos) {
+        return super.getDestroyProgress(state, player, level, pos) / HiveWallBlock.TIER_HARDNESS[state.getValue(HiveWallBlock.TIER) - 1];
     }
 
     public static boolean isHiveMember(Entity entity) {
