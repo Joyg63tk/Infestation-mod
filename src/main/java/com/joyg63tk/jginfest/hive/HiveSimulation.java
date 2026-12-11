@@ -73,6 +73,7 @@ public final class HiveSimulation {
         int maxCatchUp = InfestationConfig.MAX_CATCH_UP_TIERS.get();
         List<HiveRegistry.Record> records = new ArrayList<>(registry.hives());
         for (HiveRegistry.Record record : records) {
+            registry.rebuildDue(record);
             if (!record.discovered) continue;
             HiveCoreBlockEntity core = loadedCore(level, record.core);
             if (core != null) {
@@ -81,7 +82,7 @@ public final class HiveSimulation {
             }
             boolean active = core != null || simulateUnloaded;
             if (record.tier < 4 && active && (core != null || record.tier < record.visitTier + maxCatchUp)) {
-                record.growth += STEP;
+                record.growth += Math.round(STEP * record.growthFactor());
                 long need = daysForTier(record.tier) * DAY;
                 if (record.growth >= need) {
                     record.growth -= need;

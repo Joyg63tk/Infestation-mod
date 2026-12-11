@@ -6,6 +6,7 @@
     "jginfest:chitin_plating",
     "jginfest:hive_core",
     "jginfest:core_carapace",
-    "jginfest:hive_door"
+    "jginfest:hive_door",
+    "jginfest:infrastructure_heart"
   ]
 }

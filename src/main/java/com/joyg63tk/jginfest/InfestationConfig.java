@@ -106,6 +106,10 @@ public final class InfestationConfig {
             .comment("Discovered hives of tier 3 and up found a new hive once every this many in-game days of hive time.")
             .defineInRange("spreadIntervalDays", 7, 1, 1000);
 
+    public static final ModConfigSpec.IntValue INFRASTRUCTURE_REBUILD_DAYS = BUILDER
+            .comment("In-game days of hive time before the hive rebuilds a structure (spire and others) whose heart was destroyed.")
+            .defineInRange("infrastructureRebuildDays", 2, 0, 100);
+
     public static final ModConfigSpec.IntValue SPREAD_MIN_DISTANCE = BUILDER
             .comment("How far from its parent a spread hive is placed, in blocks: at least this...",
                     "Note: a spread hive always keeps at least 200 blocks from every other hive, so values below 200",

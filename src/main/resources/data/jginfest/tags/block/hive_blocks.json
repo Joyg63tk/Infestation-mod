@@ -9,6 +9,7 @@
     "jginfest:hive_core",
     "jginfest:hive_egg",
     "jginfest:resin_cocoon",
-    "jginfest:lumen_pod"
+    "jginfest:lumen_pod",
+    "jginfest:infrastructure_heart"
   ]
 }

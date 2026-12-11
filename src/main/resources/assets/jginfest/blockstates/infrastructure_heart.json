@@ -1,0 +1,25 @@
+{
+  "variants": {
+    "type=spire": {
+      "model": "jginfest:block/infrastructure_heart"
+    },
+    "type=fungal_garden": {
+      "model": "jginfest:block/infrastructure_heart"
+    },
+    "type=clutch_mound": {
+      "model": "jginfest:block/infrastructure_heart"
+    },
+    "type=mineral_digester": {
+      "model": "jginfest:block/infrastructure_heart"
+    },
+    "type=heat_incubator": {
+      "model": "jginfest:block/infrastructure_heart"
+    },
+    "type=scent_pylon": {
+      "model": "jginfest:block/infrastructure_heart"
+    },
+    "type=satellite_burrow": {
+      "model": "jginfest:block/infrastructure_heart"
+    }
+  }
+}

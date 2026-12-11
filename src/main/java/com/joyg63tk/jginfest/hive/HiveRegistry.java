@@ -45,11 +45,45 @@ public final class HiveRegistry extends SavedData {
         public long lastAttack = Long.MIN_VALUE / 2;
         /** Players who attacked this hive, for raids. */
         public final Set<UUID> attackers = new LinkedHashSet<>();
+        /** The hive's structures, by heart position. */
+        public final Map<BlockPos, Infrastructure> infrastructure = new LinkedHashMap<>();
+
+        /** True if at least one structure of the type stands, or the hive has none of that type yet. */
+        public boolean isUp(InfrastructureType type) {
+            boolean any = false;
+            for (Infrastructure i : infrastructure.values()) {
+                if (i.type != type) continue;
+                if (i.isUp()) return true;
+                any = true;
+            }
+            return !any;
+        }
+
+        /** Growth speed multiplier from the structures that are down. */
+        public double growthFactor() {
+            double f = 1;
+            for (Infrastructure i : infrastructure.values()) if (!i.isUp()) f *= i.type.growthWhileDown;
+            return f;
+        }
 
         Record(BlockPos core, int tier) {
             this.core = core.immutable();
             this.tier = tier;
             this.visitTier = tier;
+        }
+    }
+
+    public static final class Infrastructure {
+        public final InfrastructureType type;
+        /** Hive clock time when the structure is rebuilt; 0 while it stands. */
+        public long downUntil;
+
+        Infrastructure(InfrastructureType type) {
+            this.type = type;
+        }
+
+        public boolean isUp() {
+            return downUntil == 0;
         }
     }
 
@@ -91,6 +125,43 @@ public final class HiveRegistry extends SavedData {
         return record;
     }
 
+    /** Records a structure's heart for a hive. A structure that is already known keeps its status. */
+    public void addInfrastructure(BlockPos core, BlockPos heart, InfrastructureType type) {
+        Record record = hives.get(core);
+        if (record == null) return;
+        Infrastructure existing = record.infrastructure.get(heart);
+        if (existing != null && existing.type == type) return;
+        record.infrastructure.put(heart.immutable(), new Infrastructure(type));
+        setDirty();
+    }
+
+    /** A structure's heart was destroyed: the structure is down until the hive rebuilds it. */
+    public void takeDown(BlockPos heart) {
+        for (Record r : hives.values()) {
+            Infrastructure i = r.infrastructure.get(heart);
+            if (i == null) continue;
+            if (i.isUp()) {
+                long days = com.joyg63tk.jginfest.InfestationConfig.INFRASTRUCTURE_REBUILD_DAYS.get();
+                i.downUntil = Math.max(1, clock + days * 24000L);
+                setDirty();
+            }
+            return;
+        }
+    }
+
+    /** Brings back structures whose rebuild time has come. Returns true if any came back. */
+    public boolean rebuildDue(Record record) {
+        boolean any = false;
+        for (Infrastructure i : record.infrastructure.values()) {
+            if (!i.isUp() && clock >= i.downUntil) {
+                i.downUntil = 0;
+                any = true;
+            }
+        }
+        if (any) setDirty();
+        return any;
+    }
+
     public void remove(BlockPos core) {
         if (hives.remove(core) != null) setDirty();
     }
@@ -120,6 +191,15 @@ public final class HiveRegistry extends SavedData {
             ListTag attackers = new ListTag();
             for (UUID id : r.attackers) attackers.add(NbtUtils.createUUID(id));
             t.put("Attackers", attackers);
+            ListTag infra = new ListTag();
+            for (Map.Entry<BlockPos, Infrastructure> e : r.infrastructure.entrySet()) {
+                CompoundTag it = new CompoundTag();
+                it.putLong("Pos", e.getKey().asLong());
+                it.putString("Type", e.getValue().type.getSerializedName());
+                it.putLong("DownUntil", e.getValue().downUntil);
+                infra.add(it);
+            }
+            t.put("Infrastructure", infra);
             list.add(t);
         }
         tag.put("Hives", list);
@@ -143,6 +223,12 @@ public final class HiveRegistry extends SavedData {
             r.lastSpread = t.getLong("LastSpread");
             r.lastAttack = t.contains("LastAttack") ? t.getLong("LastAttack") : r.lastAttack;
             for (Tag id : t.getList("Attackers", Tag.TAG_INT_ARRAY)) r.attackers.add(NbtUtils.loadUUID(id));
+            for (Tag e : t.getList("Infrastructure", Tag.TAG_COMPOUND)) {
+                CompoundTag it = (CompoundTag) e;
+                Infrastructure i = new Infrastructure(InfrastructureType.byName(it.getString("Type")));
+                i.downUntil = it.getLong("DownUntil");
+                r.infrastructure.put(BlockPos.of(it.getLong("Pos")), i);
+            }
             registry.hives.put(r.core, r);
         }
         for (long site : tag.getLongArray("SpreadSites")) registry.spreadSites.add(BlockPos.of(site));
