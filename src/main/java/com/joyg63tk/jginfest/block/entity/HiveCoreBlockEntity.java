@@ -167,9 +167,10 @@ public class HiveCoreBlockEntity extends BlockEntity {
         if (time % BUILD_INTERVAL == Math.floorMod(pos.asLong(), BUILD_INTERVAL)) {
             if (!core.queue.isEmpty()) core.buildQueued(serverLevel, 1);
             else if (core.spireTier < core.tier && core.spireUp(serverLevel)) core.buildSpire(serverLevel);
+            // The fortress wall goes first at tier 4: it is what players see, hardening old walls is not.
+            else if (core.tier >= 4 && !core.perimeterComplete && core.buildPerimeterStep(serverLevel)) { }
             else if (!core.thickenQueue.isEmpty()) core.thickenNext(serverLevel);
             else if (!core.hardenQueue.isEmpty()) core.hardenStep(serverLevel);
-            else if (core.tier >= 4 && !core.perimeterComplete) core.buildPerimeterStep(serverLevel);
         }
         if (time % REPAIR_INTERVAL == Math.floorMod(pos.asLong(), REPAIR_INTERVAL)) {
             core.repairStep(serverLevel);
@@ -385,16 +386,16 @@ public class HiveCoreBlockEntity extends BlockEntity {
      * Raises the tier 4 fortifications a little at a time: the wall ring first, a few columns per step, then
      * the towers one by one. Columns whose chunks are not loaded are skipped and picked up on a later pass.
      */
-    private void buildPerimeterStep(ServerLevel level) {
+    private boolean buildPerimeterStep(ServerLevel level) {
         HivePerimeter p = perimeter();
         if (p == null) {
             perimeterComplete = true;
-            return;
+            return false;
         }
         int built = 0;
         boolean missed = false;
         for (int[] c : p.columns) {
-            if (built >= PERIMETER_COLUMNS_PER_STEP) return;
+            if (built >= PERIMETER_COLUMNS_PER_STEP) return true;
             if (perimeterDone.get(c[5])) continue;
             if (!level.hasChunk(c[0] >> 4, c[1] >> 4) || !level.hasChunk(c[2] >> 4, c[3] >> 4)) {
                 missed = true;
@@ -408,12 +409,12 @@ public class HiveCoreBlockEntity extends BlockEntity {
             built++;
             setChanged();
         }
-        if (missed) return;
+        if (missed) return built > 0;
         if (towersDone < p.towers.size()) {
             int[] t = p.towers.get(towersDone);
             for (int cx = (t[0] - 8) >> 4; cx <= (t[0] + 8) >> 4; cx++)
                 for (int cz = (t[1] - 8) >> 4; cz <= (t[1] + 8) >> 4; cz++)
-                    if (!level.hasChunk(cx, cz)) return;
+                    if (!level.hasChunk(cx, cz)) return built > 0;
             // The wall already stands where the tower goes: measure the ground around it, not on top of it.
             int ground = naturalGroundY(level, t[0], t[1]);
             BoundingBox clip = new BoundingBox(t[0] - 8, ground - 4, t[1] - 8, t[0] + 8, ground + t[2] + 6, t[1] + 8);
@@ -421,10 +422,11 @@ public class HiveCoreBlockEntity extends BlockEntity {
             HiveBuilder.runtime(level, clip, tier).buildTower(t[0], ground, t[1], t[2], plan == null ? 0 : plan.seed + towersDone);
             towersDone++;
             setChanged();
-            return;
+            return true;
         }
         perimeterComplete = true;
         setChanged();
+        return built > 0;
     }
 
     /** Blocks the hardening scan looks at per step. */
