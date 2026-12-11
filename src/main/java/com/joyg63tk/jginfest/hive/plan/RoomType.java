@@ -19,6 +19,8 @@ public enum RoomType {
     GUARD_POST("guard_post", 11, 8, 11, 1, 1, 0.0, 2),
     LARDER("larder", 15, 9, 15, 1, 2, 0.5, 1),
     GRAZER_PEN("grazer_pen", 21, 11, 21, 2, 3, 0.5, 1),
+    /** Flooded basin where the hive's amphibious arthropods live. */
+    CISTERN("cistern", 17, 10, 17, 2, 3, 0.5, 1),
     /** The deepest room, holding the hive core in its carapace; only reachable through the queen chamber. */
     CORE_CHAMBER("core_chamber", 13, 9, 13, 1, 1, 0.0, 0);
 

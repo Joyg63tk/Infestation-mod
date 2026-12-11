@@ -240,8 +240,32 @@ public final class HiveBuilder {
             case GRAZER_PEN -> d.grazerPen();
             case MINERAL_STOCKPILE -> d.mineralStockpile();
             case SCAVENGER_STASH -> d.scavengerStash();
+            case CISTERN -> { }
         }
         d.themeDecor();
+        // The cistern's basin goes in last, so no decoration ends up floating on the water.
+        if (room.type == RoomType.CISTERN) d.cisternPool();
+    }
+
+    /** Depth of the cistern's water, below floor level. */
+    public static final int CISTERN_DEPTH = 3;
+    /** How far from the centre (q, 0 to 1) the cistern's water reaches. */
+    private static final double CISTERN_Q = 0.55;
+
+    /** True if the floor column at (x, z) of a cistern room is open water (door lanes stay dry). */
+    public static boolean cisternWater(PlannedRoom room, int[] col) {
+        return col[3] / 1000.0 < CISTERN_Q && !inLane(room, col[0], col[1]);
+    }
+
+    private static boolean inLane(PlannedRoom room, int x, int z) {
+        for (Door door : room.doors) {
+            double ax = room.cx, az = room.cz, bx = door.x(), bz = door.z();
+            double vx = bx - ax, vz = bz - az, len2 = vx * vx + vz * vz;
+            double t = len2 == 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / len2));
+            double dx = x - (ax + t * vx), dz = z - (az + t * vz);
+            if (dx * dx + dz * dz < LANE * LANE) return true;
+        }
+        return false;
     }
 
     /** Adds the extra wall layers of this builder's tier around a room that is already built. */
@@ -446,7 +470,8 @@ public final class HiveBuilder {
                 int x = HiveGeometry.x(p), y = HiveGeometry.y(p), z = HiveGeometry.z(p);
                 if (!canSet(x, y, z)) continue;
                 BlockState current = get(x, y, z);
-                if (current.isAir() || current.is(ModTags.HIVE_BLOCKS) || current.hasBlockEntity()) continue;
+                // Water stays: a cistern's basin reaches down into these layers.
+                if (current.isAir() || current.is(ModTags.HIVE_BLOCKS) || current.hasBlockEntity() || current.is(Blocks.WATER)) continue;
                 set(x, y, z, wall);
             }
             if (i + 1 < extraLayers(tier)) {
@@ -549,14 +574,35 @@ public final class HiveBuilder {
         }
 
         boolean inLane(int x, int z) {
-            for (Door door : room.doors) {
-                double ax = room.cx, az = room.cz, bx = door.x(), bz = door.z();
-                double vx = bx - ax, vz = bz - az, len2 = vx * vx + vz * vz;
-                double t = len2 == 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / len2));
-                double dx = x - (ax + t * vx), dz = z - (az + t * vz);
-                if (dx * dx + dz * dz < LANE * LANE) return true;
+            return HiveBuilder.inLane(room, x, z);
+        }
+
+        /**
+         * The cistern: a basin {@link #CISTERN_DEPTH} deep sunk into the floor and filled with water, with a mud
+         * bottom, walled in hardened resin below floor level so it never drains into caves. The surface sits at
+         * floor level, so the water has nowhere to flow. Door lanes cross it dry.
+         */
+        void cisternPool() {
+            BlockState water = Blocks.WATER.defaultBlockState();
+            java.util.Set<Long> pool = new java.util.HashSet<>();
+            for (int[] col : shape.columns) if (cisternWater(room, col)) pool.add(HiveGeometry.pack(col[0], 0, col[1]));
+            for (int[] col : shape.columns) {
+                int x = col[0], z = col[1];
+                if (!pool.contains(HiveGeometry.pack(x, 0, z))) continue;
+                for (int y = floorY; y < floorY + 3; y++) if (!get(x, y, z).isAir()) set(x, y, z, air);
+                for (int d = 1; d <= CISTERN_DEPTH; d++) {
+                    set(x, floorY - d, z, water);
+                    for (int[] n : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                        int nx = x + n[0], nz = z + n[1];
+                        if (pool.contains(HiveGeometry.pack(nx, 0, nz))) continue;
+                        if (d > 1 || !shape.isInterior(nx, floorY, nz)) set(nx, floorY - d, nz, hardened);
+                    }
+                }
+                set(x, floorY - CISTERN_DEPTH - 1, z, b(hash(x, floorY, z, 140) < 0.3 ? Blocks.CLAY : Blocks.MUD));
+                if (hash(x, floorY, z, 141) < 0.05) set(x, floorY - CISTERN_DEPTH, z, b(Blocks.SEAGRASS));
+                else if (hash(x, floorY, z, 142) < 0.04) set(x, floorY, z, b(Blocks.LILY_PAD));
             }
-            return false;
+            ceilingWebs(0.02);
         }
 
         /** Floor columns away from the door lanes, within the given band of q (0 centre, 1 wall). */

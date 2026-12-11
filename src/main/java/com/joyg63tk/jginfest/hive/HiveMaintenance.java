@@ -66,6 +66,14 @@ public final class HiveMaintenance {
                 if ((t.roomA == element || t.roomB == element) && built.contains(-(t.id + 1)))
                     keepOpen.addAll(tunnelShape(plan, t, tier).tube);
             }
+            // A cistern's basin is meant to hold water: never patch it with resin.
+            if (room.type == RoomType.CISTERN) {
+                for (int[] col : shape.columns) {
+                    if (!HiveBuilder.cisternWater(room, col)) continue;
+                    for (int d = 1; d <= HiveBuilder.CISTERN_DEPTH + 1; d++)
+                        keepOpen.add(HiveGeometry.pack(col[0], room.floorY - d, col[1]));
+                }
+            }
             LinkedHashSet<Long> inner = HiveGeometry.shell(shape.interior);
             LinkedHashSet<Long> both = new LinkedHashSet<>(shape.interior);
             both.addAll(inner);
