@@ -102,6 +102,14 @@ public final class InfestationConfig {
             .comment("In-game days of hive time a discovered hive needs to grow from tier 1 to 2, 2 to 3, and 3 to 4.")
             .defineList("daysPerTier", List.of(3, 5, 7), () -> 3, o -> o instanceof Integer i && i >= 1);
 
+    public static final ModConfigSpec.BooleanValue ANNOUNCE_HIVE_EVOLUTION = BUILDER
+            .comment("Warn every player on the server when a discovered hive grows a tier.")
+            .define("announceHiveEvolution", true);
+
+    public static final ModConfigSpec.BooleanValue ANNOUNCE_HIVE_LOCATION = BUILDER
+            .comment("Add the hive's rough location (to the nearest 100 blocks) to that warning.")
+            .define("announceHiveLocation", false);
+
     public static final ModConfigSpec.IntValue SPREAD_INTERVAL_DAYS = BUILDER
             .comment("Discovered hives of tier 3 and up found a new hive once every this many in-game days of hive time.")
             .defineInRange("spreadIntervalDays", 7, 1, 1000);
@@ -182,7 +190,53 @@ public final class InfestationConfig {
 
     static {
         BUILDER.pop(); // loot
+        BUILDER.comment("Hive structures (spire, gardens and more): what their heart drops when it is destroyed.",
+                "One list per structure. Entry format: id,weight,min,max  (weight, min and max are optional).",
+                "The id can be an item, a block (dropped as its item), an item tag (#c:gems) or a block tag.",
+                "Ids from other mods work; unknown ids are skipped with a warning in the log.").push("infrastructure");
+    }
+
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> INFRASTRUCTURE_LOOT_ROLLS = BUILDER
+            .comment("How many entries a heart drops when its hive is tier 1, 2, 3 and 4. Higher tiers pay more.")
+            .defineList("lootRollsPerTier", List.of(2, 3, 4, 5), () -> 2, o -> o instanceof Integer i && i >= 0);
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> LOOT_SPIRE = stringList("spire", List.of(
+            "jginfest:chitin_plating,3,2,4", "jginfest:hive_resin,3,4,8", "jginfest:pheromone_gland,1,1,1"));
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> LOOT_FUNGAL_GARDEN = stringList("fungal_garden", List.of(
+            "minecraft:nether_wart,4,2,5", "minecraft:crimson_fungus,3,1,3", "minecraft:warped_fungus,3,1,3",
+            "minecraft:crimson_nylium,2,1,3", "minecraft:warped_nylium,2,1,3", "minecraft:weeping_vines,2,2,4",
+            "minecraft:twisting_vines,2,2,4", "minecraft:shroomlight,1,1,2", "minecraft:brown_mushroom,2,1,3",
+            "minecraft:red_mushroom,2,1,3", "minecraft:wheat,3,3,8", "minecraft:carrot,2,2,5", "minecraft:potato,2,2,5",
+            "minecraft:beetroot,2,2,5", "minecraft:sweet_berries,2,2,6", "minecraft:melon_slice,1,3,6",
+            "minecraft:pumpkin,1,1,2", "minecraft:sugar_cane,1,2,5"));
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> LOOT_CLUTCH_MOUND = stringList("clutch_mound", List.of(
+            "jginfest:hive_egg,3,1,3", "jginfest:pheromone_gland,2,1,1", "minecraft:string,3,2,6", "minecraft:slime_ball,1,1,2"));
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> LOOT_MINERAL_DIGESTER = stringList("mineral_digester", List.of(
+            "minecraft:quartz,4,4,10", "minecraft:gold_nugget,4,6,14", "minecraft:blackstone,3,4,8",
+            "minecraft:magma_block,2,2,4", "minecraft:glowstone_dust,2,3,8", "minecraft:netherite_scrap,1,1,1"));
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> LOOT_HEAT_INCUBATOR = stringList("heat_incubator", List.of(
+            "minecraft:magma_cream,4,1,3", "minecraft:blaze_powder,2,1,2", "minecraft:magma_block,2,1,3",
+            "minecraft:fire_charge,2,1,2", "minecraft:ghast_tear,1,1,1"));
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> LOOT_SCENT_PYLON = stringList("scent_pylon", List.of(
+            "jginfest:pheromone_gland,3,1,2", "jginfest:hive_resin,3,4,8", "minecraft:string,2,2,5"));
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> LOOT_SATELLITE_BURROW = stringList("satellite_burrow", List.of(
+            "jginfest:hive_resin,3,4,8", "minecraft:bone,2,2,5", "minecraft:rotten_flesh,2,2,5", "minecraft:coal,2,2,6",
+            "jginfest:pheromone_gland,1,1,1"));
+
+    static {
+        BUILDER.pop(); // infrastructure
         BUILDER.pop(); // hive
+    }
+
+    public static List<? extends String> infrastructureLoot(com.joyg63tk.jginfest.hive.InfrastructureType type) {
+        return switch (type) {
+            case SPIRE -> LOOT_SPIRE.get();
+            case FUNGAL_GARDEN -> LOOT_FUNGAL_GARDEN.get();
+            case CLUTCH_MOUND -> LOOT_CLUTCH_MOUND.get();
+            case MINERAL_DIGESTER -> LOOT_MINERAL_DIGESTER.get();
+            case HEAT_INCUBATOR -> LOOT_HEAT_INCUBATOR.get();
+            case SCENT_PYLON -> LOOT_SCENT_PYLON.get();
+            case SATELLITE_BURROW -> LOOT_SATELLITE_BURROW.get();
+        };
     }
 
     static final ModConfigSpec SPEC = BUILDER.build();

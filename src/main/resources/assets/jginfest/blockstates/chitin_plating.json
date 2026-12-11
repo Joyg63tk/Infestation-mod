@@ -1,6 +1,15 @@
 {
   "variants": {
-    "": {
+    "tier=1": {
+      "model": "jginfest:block/chitin_plating"
+    },
+    "tier=2": {
+      "model": "jginfest:block/chitin_plating"
+    },
+    "tier=3": {
+      "model": "jginfest:block/chitin_plating"
+    },
+    "tier=4": {
       "model": "jginfest:block/chitin_plating"
     }
   }

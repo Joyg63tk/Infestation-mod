@@ -45,6 +45,8 @@ public final class HiveRegistry extends SavedData {
         public long lastAttack = Long.MIN_VALUE / 2;
         /** Players who attacked this hive, for raids. */
         public final Set<UUID> attackers = new LinkedHashSet<>();
+        /** How much each attacker has angered this hive. Raids will be launched from it. */
+        public final Map<UUID, Integer> grudge = new LinkedHashMap<>();
         /** The hive's structures, by heart position. */
         public final Map<BlockPos, Infrastructure> infrastructure = new LinkedHashMap<>();
 
@@ -135,18 +137,23 @@ public final class HiveRegistry extends SavedData {
         setDirty();
     }
 
-    /** A structure's heart was destroyed: the structure is down until the hive rebuilds it. */
-    public void takeDown(BlockPos heart) {
+    /**
+     * A structure's heart was destroyed: the structure is down until the hive rebuilds it.
+     *
+     * @return the hive it belongs to, or null if the heart belongs to no hive or the structure was down already
+     */
+    @Nullable
+    public Record takeDown(BlockPos heart) {
         for (Record r : hives.values()) {
             Infrastructure i = r.infrastructure.get(heart);
             if (i == null) continue;
-            if (i.isUp()) {
-                long days = com.joyg63tk.jginfest.InfestationConfig.INFRASTRUCTURE_REBUILD_DAYS.get();
-                i.downUntil = Math.max(1, clock + days * 24000L);
-                setDirty();
-            }
-            return;
+            if (!i.isUp()) return null;
+            long days = com.joyg63tk.jginfest.InfestationConfig.INFRASTRUCTURE_REBUILD_DAYS.get();
+            i.downUntil = Math.max(1, clock + days * 24000L);
+            setDirty();
+            return r;
         }
+        return null;
     }
 
     /** Brings back structures whose rebuild time has come. Returns true if any came back. */
@@ -191,6 +198,14 @@ public final class HiveRegistry extends SavedData {
             ListTag attackers = new ListTag();
             for (UUID id : r.attackers) attackers.add(NbtUtils.createUUID(id));
             t.put("Attackers", attackers);
+            ListTag grudge = new ListTag();
+            for (Map.Entry<UUID, Integer> e : r.grudge.entrySet()) {
+                CompoundTag g = new CompoundTag();
+                g.putUUID("Player", e.getKey());
+                g.putInt("Grudge", e.getValue());
+                grudge.add(g);
+            }
+            t.put("Grudge", grudge);
             ListTag infra = new ListTag();
             for (Map.Entry<BlockPos, Infrastructure> e : r.infrastructure.entrySet()) {
                 CompoundTag it = new CompoundTag();
@@ -223,6 +238,10 @@ public final class HiveRegistry extends SavedData {
             r.lastSpread = t.getLong("LastSpread");
             r.lastAttack = t.contains("LastAttack") ? t.getLong("LastAttack") : r.lastAttack;
             for (Tag id : t.getList("Attackers", Tag.TAG_INT_ARRAY)) r.attackers.add(NbtUtils.loadUUID(id));
+            for (Tag e : t.getList("Grudge", Tag.TAG_COMPOUND)) {
+                CompoundTag g = (CompoundTag) e;
+                if (g.hasUUID("Player")) r.grudge.put(g.getUUID("Player"), g.getInt("Grudge"));
+            }
             for (Tag e : t.getList("Infrastructure", Tag.TAG_COMPOUND)) {
                 CompoundTag it = (CompoundTag) e;
                 Infrastructure i = new Infrastructure(InfrastructureType.byName(it.getString("Type")));

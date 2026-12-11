@@ -14,5 +14,16 @@
   "block.jginfest.core_carapace": "Core Carapace",
   "block.jginfest.hive_door": "Hive Door",
   "item.jginfest.pheromone_gland": "Pheromone Gland",
-  "block.jginfest.infrastructure_heart": "Hive Heart Node"
+  "block.jginfest.infrastructure_heart": "Hive Heart Node",
+  "message.jginfest.heart_destroyed.spire": "The spire's heart bursts. The hive chokes on its own air: its walls mend slowly, nothing takes wing from it and it grows sluggish until the spire regrows.",
+  "message.jginfest.heart_destroyed.fungal_garden": "The garden's heart withers. The hive's larders run thin, and it grows more slowly until the beds are replanted.",
+  "message.jginfest.heart_destroyed.clutch_mound": "The clutch mound ruptures. No new defenders will hatch here until the hive lays it again.",
+  "message.jginfest.heart_destroyed.mineral_digester": "The digester's gland goes still. The hive's stockpile will not refill until it is regrown.",
+  "message.jginfest.heart_destroyed.heat_incubator": "The incubator cools. No fire-born brood will hatch until the hive warms it again.",
+  "message.jginfest.heart_destroyed.scent_pylon": "The pylon's scent fades. The hive is half blind: it will notice intruders late and lose track of its targets.",
+  "message.jginfest.heart_destroyed.satellite_burrow": "The outpost collapses. The hive cannot reach out to found new colonies until it is rebuilt.",
+  "message.jginfest.hive_evolved.2": "The ground trembles. Somewhere, a Burrow has swollen into a Nest.",
+  "message.jginfest.hive_evolved.3": "A deep hum rolls through the earth. Somewhere, a Nest has become a Hive, and it will soon send out new queens.",
+  "message.jginfest.hive_evolved.4": "The world shudders. Somewhere, a Hive has hardened into a Fortress.",
+  "message.jginfest.hive_evolved.location": " (near %s, %s)"
 }
