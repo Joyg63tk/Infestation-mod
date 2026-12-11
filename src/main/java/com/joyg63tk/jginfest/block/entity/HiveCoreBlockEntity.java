@@ -87,6 +87,11 @@ public class HiveCoreBlockEntity extends BlockEntity {
     /** Just above the spire's vent: where aerial defenders will leave the hive. */
     @Nullable
     private BlockPos spireTop;
+    /**
+     * Ground height under the spire, saved at its first build. It can't be measured again: once built, the
+     * spire's own open vent runs down to the shaft door, which would read as ground.
+     */
+    private int spireGround = Integer.MIN_VALUE;
     @Nullable
     private BlockPos spireHeart;
 
@@ -262,7 +267,8 @@ public class HiveCoreBlockEntity extends BlockEntity {
         for (int cx = (room.cx - reach) >> 4; cx <= (room.cx + reach) >> 4; cx++)
             for (int cz = (room.cz - reach) >> 4; cz <= (room.cz + reach) >> 4; cz++)
                 if (!level.hasChunk(cx, cz)) return;
-        int ground = groundY(level, room.cx, room.cz);
+        if (spireGround == Integer.MIN_VALUE) spireGround = groundY(level, room.cx, room.cz);
+        int ground = spireGround;
         int roomTop = room.floorY + room.innerHeight - 1;
         if (ground <= roomTop + 1) {
             spireTier = tier; // the room is open to the sky already; no spire
@@ -522,6 +528,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
         tag.putInt("SpireRoom", spireRoom);
         tag.putInt("SpireTier", spireTier);
         if (spireTop != null) tag.putLong("SpireTop", spireTop.asLong());
+        if (spireGround != Integer.MIN_VALUE) tag.putInt("SpireGround", spireGround);
         if (spireHeart != null) tag.putLong("SpireHeart", spireHeart.asLong());
     }
 
@@ -542,6 +549,10 @@ public class HiveCoreBlockEntity extends BlockEntity {
         spireRoom = tag.contains("SpireRoom") ? tag.getInt("SpireRoom") : -1;
         spireTier = tag.getInt("SpireTier");
         spireTop = tag.contains("SpireTop") ? BlockPos.of(tag.getLong("SpireTop")) : null;
+        if (tag.contains("SpireGround")) spireGround = tag.getInt("SpireGround");
+        else if (spireTop != null && spireTier > 0)
+            spireGround = spireTop.getY() - 1 - HiveBuilder.SPIRE_HEIGHT[Math.min(4, spireTier) - 1]; // spires from before it was saved
+        else spireGround = Integer.MIN_VALUE;
         spireHeart = tag.contains("SpireHeart") ? BlockPos.of(tag.getLong("SpireHeart")) : null;
         // Spires built before hearts existed are regrown once, which adds their heart.
         if (spireHeart == null && spireTier > 0) spireTier = 0;
