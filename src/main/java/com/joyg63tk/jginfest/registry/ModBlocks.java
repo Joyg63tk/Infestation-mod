@@ -1,5 +1,6 @@
 package com.joyg63tk.jginfest.registry;
 
+import com.joyg63tk.jginfest.block.BroodSackBlock;
 import com.joyg63tk.jginfest.block.HiveCoreBlock;
 import com.joyg63tk.jginfest.block.HiveDoorBlock;
 import com.joyg63tk.jginfest.block.HiveEggBlock;
@@ -50,7 +51,11 @@ public final class ModBlocks {
     public static final DeferredBlock<ResinCocoonBlock> RESIN_COCOON = ModRegistries.BLOCKS.register("resin_cocoon",
             () -> new ResinCocoonBlock(hive(MapColor.WOOL).strength(0.8f).sound(SoundType.WOOL).noOcclusion()
                     .pushReaction(PushReaction.DESTROY)));
-    /** The heart of a hive, in the queen chamber. Holds the hive's plan and tier. */
+    /** Brood sack around the queen: breaking it drops Worker Pupae. */
+    public static final DeferredBlock<BroodSackBlock> BROOD_SACK = ModRegistries.BLOCKS.register("brood_sack",
+            () -> new BroodSackBlock(hive(MapColor.COLOR_PINK).strength(0.5f).sound(SoundType.FROGSPAWN)
+                    .lightLevel(state -> 3).noOcclusion().pushReaction(PushReaction.DESTROY)));
+    /** The heart of a hive, in the core chamber. Holds the hive's plan and tier. */
     public static final DeferredBlock<HiveCoreBlock> HIVE_CORE = ModRegistries.BLOCKS.register("hive_core",
             () -> new HiveCoreBlock(hive(MapColor.COLOR_ORANGE).strength(30.0f, 1200.0f).sound(SoundType.BONE_BLOCK)
                     .lightLevel(state -> 9).requiresCorrectToolForDrops().pushReaction(PushReaction.BLOCK)));
@@ -67,7 +72,7 @@ public final class ModBlocks {
 
     static {
         for (DeferredBlock<? extends Block> block : List.of(HIVE_RESIN, HARDENED_RESIN, CHITIN_PLATING, LUMEN_POD, HIVE_DOOR,
-                HIVE_EGG, RESIN_COCOON, HIVE_CORE, CORE_CARAPACE)) {
+                HIVE_EGG, RESIN_COCOON, BROOD_SACK, HIVE_CORE, CORE_CARAPACE)) {
             ModRegistries.ITEMS.registerSimpleBlockItem(block);
         }
     }

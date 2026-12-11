@@ -21,7 +21,7 @@ public enum RoomTheme {
             case MUSHROOM_FARM, GRAZER_PEN -> WARPED_FOREST;
             case SCAVENGER_STASH -> SOUL_SAND_VALLEY;
             case GUARD_POST -> tier >= 4 ? FORTRESS : SOUL_SAND_VALLEY;
-            case QUEEN_CHAMBER -> tier >= 4 ? FORTRESS : BASALT_DELTAS;
+            case QUEEN_CHAMBER, CORE_CHAMBER -> tier >= 4 ? FORTRESS : BASALT_DELTAS;
             case TUNNEL_JUNCTION -> BASALT_DELTAS;
             case MINERAL_STOCKPILE -> NETHER_WASTES;
         };

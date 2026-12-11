@@ -9,6 +9,13 @@ public final class ModItems {
     public static final DeferredItem<Item> PHEROMONE_GLAND = ModRegistries.ITEMS.registerSimpleItem("pheromone_gland",
             new Item.Properties().rarity(Rarity.RARE));
 
+    /**
+     * Dropped by brood sacks in the queen chamber. Will be incubated into the worker arthropod the player
+     * chooses, to move or grow their livestock (incubation arrives with the worker mobs).
+     */
+    public static final DeferredItem<Item> WORKER_PUPA = ModRegistries.ITEMS.registerSimpleItem("worker_pupa",
+            new Item.Properties().stacksTo(16).rarity(Rarity.UNCOMMON));
+
     private ModItems() {}
 
     static void init() {}

@@ -96,7 +96,7 @@ public class HiveStructure extends Structure {
             if (ok) tunnels.add(t);
             else pending.add(-(t.id + 1));
         }
-        builder.addPiece(HivePiece.queen(plan, tier, pending));
+        builder.addPiece(HivePiece.core(plan, tier, pending));
         for (PlannedRoom room : plan.rooms) {
             if (room.id != 0 && room.tier <= tier && roomInReach[room.id]) builder.addPiece(HivePiece.room(room, tier));
         }

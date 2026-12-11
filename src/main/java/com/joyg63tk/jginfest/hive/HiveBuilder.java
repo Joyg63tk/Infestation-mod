@@ -223,10 +223,15 @@ public final class HiveBuilder {
             set(p, state);
         }
 
-        if (old != null) return;
+        if (old != null) {
+            // The hive evolved and the queen chamber grew: she lays a fresh clutch of brood sacks.
+            if (room.type == RoomType.QUEEN_CHAMBER) new Decor(room, shape, theme).broodSacks();
+            return;
+        }
         Decor d = new Decor(room, shape, theme);
         switch (room.type) {
             case QUEEN_CHAMBER -> d.queen();
+            case CORE_CHAMBER -> d.core();
             case BROOD_CHAMBER -> d.brood();
             case MUSHROOM_FARM -> d.mushroomFarm();
             case LARDER -> d.larder();
@@ -641,14 +646,9 @@ public final class HiveBuilder {
                 else if (q < daisQ + 0.1 && hash(x, floorY, z, 1) < 0.55) set(x, floorY - 1, z, Blocks.HONEY_BLOCK.defaultBlockState());
                 else if (q > 0.38 && q < 0.85 && !inLane(x, z) && hash(x, floorY, z, 2) < 0.16) set(x, floorY, z, egg);
             }
-            set(room.cx, floorY + 1, room.cz, ModBlocks.HIVE_CORE.get().defaultBlockState());
-            // Seal the core in a carapace two blocks thick, below it too, so it cannot be dug out quickly.
-            BlockState carapace = ModBlocks.CORE_CARAPACE.get().defaultBlockState();
-            for (int dx = -2; dx <= 2; dx++)
-                for (int dy = -2; dy <= 2; dy++)
-                    for (int dz = -2; dz <= 2; dz++)
-                        if ((dx != 0 || dy != 0 || dz != 0) && dx * dx + dy * dy + dz * dz <= 6)
-                            set(room.cx + dx, floorY + 1 + dy, room.cz + dz, carapace);
+            broodSacks();
+            // Hives planned before the queen got her own chamber keep the core here, in room 0.
+            if (room.id == 0) coreBlock();
             if (tier >= 3) {
                 int pillars = 6;
                 for (int i = 0; i < pillars; i++) {
@@ -661,6 +661,52 @@ public final class HiveBuilder {
                 }
             }
             ceilingLights(light, 0.015, 3);
+        }
+
+        /** The core chamber: a dais of hardened resin (fortress brick at tier 4) with the core in its carapace. */
+        void core() {
+            for (int[] col : shape.columns) {
+                double q = q(col);
+                int x = col[0], z = col[1];
+                if (q < 0.45) set(x, floorY, z, theme == RoomTheme.FORTRESS
+                        ? (hash(x, floorY, z, 4) < 0.12 ? b(Blocks.GOLD_BLOCK) : b(Blocks.POLISHED_BLACKSTONE_BRICKS)) : hardened);
+                else if (q > 0.6 && !inLane(x, z) && hash(x, floorY, z, 2) < 0.1) set(x, floorY, z, egg);
+            }
+            coreBlock();
+            ceilingLights(light, 0.01, 3);
+        }
+
+        /** The hive core, sealed in a carapace two blocks thick, below it too, so it cannot be dug out quickly. */
+        void coreBlock() {
+            set(room.cx, floorY + 1, room.cz, ModBlocks.HIVE_CORE.get().defaultBlockState());
+            BlockState carapace = ModBlocks.CORE_CARAPACE.get().defaultBlockState();
+            for (int dx = -2; dx <= 2; dx++)
+                for (int dy = -2; dy <= 2; dy++)
+                    for (int dz = -2; dz <= 2; dz++)
+                        if ((dx != 0 || dy != 0 || dz != 0) && dx * dx + dy * dy + dz * dz <= 6)
+                            set(room.cx + dx, floorY + 1 + dy, room.cz + dz, carapace);
+        }
+
+        /**
+         * Brood sacks ring the queen's dais, 2 + 2 per tier. They are laid when the chamber is built and topped
+         * back up to the tier's count only when the hive evolves (the chamber is enlarged), never in between.
+         * Breaking one drops Worker Pupae.
+         */
+        void broodSacks() {
+            BlockState sack = ModBlocks.BROOD_SACK.get().defaultBlockState();
+            List<int[]> ring = free(0.32, 0.5);
+            int have = 0;
+            for (int[] c : ring) if (get(c[0], floorY, c[1]).is(sack.getBlock())) have++;
+            ring.removeIf(c -> {
+                BlockState at = get(c[0], floorY, c[1]);
+                return !(at.isAir() || at.is(ModBlocks.HIVE_EGG.get()));
+            });
+            for (int i = have; i < 2 + 2 * tier; i++) {
+                int[] c = pick(ring);
+                if (c == null) break;
+                ring.remove(c);
+                set(c[0], floorY, c[1], sack);
+            }
         }
 
         void brood() {
