@@ -141,14 +141,90 @@ public final class HiveEndCity {
         level.setBlock(p, state, Block.UPDATE_CLIENTS);
     }
 
-    /** A purpur leg from y down to the first solid block below. */
-    private static void leg(ServerLevel level, BlockPos.MutableBlockPos p, int x, int y, int z) {
-        for (int i = 0; i < MAX_LEG && y - i > level.getMinBuildHeight(); i++) {
-            p.set(x, y - i, z);
-            BlockState s = level.getBlockState(p);
-            if (!s.isAir() && !s.canBeReplaced()) return;
-            if (!s.getFluidState().isEmpty()) return;
-            level.setBlock(p, PILLAR, Block.UPDATE_CLIENTS);
+    /** True where a tendril may grow: air or something soft like grass, never fluids. */
+    private static boolean open(ServerLevel level, BlockPos.MutableBlockPos p, int x, int y, int z) {
+        if (y <= level.getMinBuildHeight() || y >= level.getMaxBuildHeight()) return false;
+        BlockState s = level.getBlockState(p.set(x, y, z));
+        return (s.isAir() || s.canBeReplaced()) && s.getFluidState().isEmpty();
+    }
+
+    private static void place(ServerLevel level, BlockPos.MutableBlockPos p, int x, int y, int z, BlockState state) {
+        if (open(level, p, x, y, z)) level.setBlock(p.set(x, y, z), state, Block.UPDATE_CLIENTS);
+    }
+
+    /**
+     * A purpur tendril, grown one block at a time from x, y, z, down ({@code dy} -1) to the ground or up
+     * ({@code dy} 1) for {@code length} blocks. It never runs straight: some coil in a widening spiral, others
+     * zigzag, jerking sideways every few blocks. Every sideways move also fills the block it moves from, so
+     * the tendril stays one connected piece. A downward tendril ends in a spread of roots.
+     */
+    private static void tendril(ServerLevel level, BlockPos.MutableBlockPos p, int x, int y, int z, int dy, int length, Random rnd) {
+        boolean spiral = rnd.nextBoolean();
+        double angle = rnd.nextDouble() * Math.PI * 2, turn = (rnd.nextBoolean() ? 1 : -1) * (0.35 + rnd.nextDouble() * 0.3);
+        int ox = 0, oz = 0, zigX = rnd.nextBoolean() ? 1 : -1, zigZ = rnd.nextBoolean() ? 1 : -1, nextJerk = 2 + rnd.nextInt(3);
+        for (int i = 0; i < length; i++) {
+            int yy = y + dy * i;
+            int nx, nz;
+            if (spiral) {
+                double r = Math.min(2.6, 0.4 * i) + 0.015 * i;
+                angle += turn;
+                nx = (int) Math.round(Math.cos(angle) * r);
+                nz = (int) Math.round(Math.sin(angle) * r);
+            } else {
+                nx = ox;
+                nz = oz;
+                if (i >= nextJerk) {
+                    nextJerk = i + 2 + rnd.nextInt(4);
+                    if (Math.abs(ox + zigX) > 3 || rnd.nextInt(4) == 0) zigX = -zigX;
+                    if (Math.abs(oz + zigZ) > 3 || rnd.nextInt(4) == 0) zigZ = -zigZ;
+                    if (rnd.nextBoolean()) nx += zigX;
+                    else nz += zigZ;
+                }
+            }
+            // It starts inside the beams it hangs from; past them, anything solid ends it.
+            if (i >= 3 && !open(level, p, x + nx, yy, z + nz)) {
+                if (dy < 0) roots(level, p, x + ox, yy + 1, z + oz, rnd);
+                else place(level, p, x + ox, yy, z + oz, Blocks.END_ROD.defaultBlockState());
+                return;
+            }
+            // Step sideways one axis at a time, filling the corner, so no gap opens between the blocks.
+            while (ox != nx || oz != nz) {
+                place(level, p, x + ox, yy, z + oz, PURPUR);
+                if (ox != nx) ox += Integer.signum(nx - ox);
+                else oz += Integer.signum(nz - oz);
+            }
+            place(level, p, x + ox, yy, z + oz, PILLAR);
+        }
+        if (dy > 0) place(level, p, x + ox, y + length, z + oz, Blocks.END_ROD.defaultBlockState());
+    }
+
+    /** Where a tendril meets the ground: a few purpur roots splayed over it. */
+    private static void roots(ServerLevel level, BlockPos.MutableBlockPos p, int x, int y, int z, Random rnd) {
+        for (Direction d : Direction.Plane.HORIZONTAL) {
+            if (rnd.nextInt(3) == 0) continue;
+            int len = 1 + rnd.nextInt(2);
+            for (int k = 1; k <= len; k++) place(level, p, x + d.getStepX() * k, y, z + d.getStepZ() * k, PURPUR);
+        }
+    }
+
+    /** A purpur leg from y down to the ground, twisting as it goes. */
+    private static void leg(ServerLevel level, BlockPos.MutableBlockPos p, int x, int y, int z, Random rnd) {
+        tendril(level, p, x, y, z, -1, MAX_LEG, rnd);
+    }
+
+    /** A beam under a room's floor from one point to another, sagging and rising in a slow wave. */
+    private static void beam(ServerLevel level, BlockPos.MutableBlockPos p, int x0, int z0, int x1, int z1, int y, Random rnd) {
+        int steps = Math.max(Math.abs(x1 - x0), Math.abs(z1 - z0));
+        double phase = rnd.nextDouble() * Math.PI * 2;
+        int prev = Integer.MIN_VALUE;
+        for (int k = 0; k <= steps; k++) {
+            int x = x0 + (steps == 0 ? 0 : (x1 - x0) * k / steps), z = z0 + (steps == 0 ? 0 : (z1 - z0) * k / steps);
+            int yy = y - (int) Math.round(Math.abs(Math.sin(k * 0.45 + phase)) * 2);
+            if (prev != Integer.MIN_VALUE)
+                for (int fill = Math.min(prev, yy) + 1; fill < Math.max(prev, yy); fill++) putAir(level, p, x, fill, z, PURPUR);
+            if (prev != Integer.MIN_VALUE && prev != yy) putAir(level, p, x, prev, z, PURPUR);
+            putAir(level, p, x, yy, z, PURPUR);
+            prev = yy;
         }
     }
 
@@ -162,27 +238,23 @@ public final class HiveEndCity {
         Box b = room.box;
         int under = room.floorY - RoomType.SHELL - 1;
         int x0 = b.minX() + 1, x1 = b.maxX() - 1, z0 = b.minZ() + 1, z1 = b.maxZ() - 1;
-        for (int x = x0; x <= x1; x++) {
-            putAir(level, p, x, under, z0, PURPUR);
-            putAir(level, p, x, under, z1, PURPUR);
-            putAir(level, p, x, under, room.cz, PURPUR);
-        }
-        for (int z = z0; z <= z1; z++) {
-            putAir(level, p, x0, under, z, PURPUR);
-            putAir(level, p, x1, under, z, PURPUR);
-            putAir(level, p, room.cx, under, z, PURPUR);
-        }
+        Random rnd = new Random(room.seed ^ 0x51AB7E0F3C2D9A41L);
+        beam(level, p, x0, z0, x1, z0, under, rnd);
+        beam(level, p, x0, z1, x1, z1, under, rnd);
+        beam(level, p, x0, z0, x0, z1, under, rnd);
+        beam(level, p, x1, z0, x1, z1, under, rnd);
+        beam(level, p, x0, z0, x1, z1, under, rnd);
+        beam(level, p, x0, z1, x1, z0, under, rnd);
         int shoulder = room.floorY + room.innerHeight * 2 / 3;
         for (int[] c : new int[][]{{x0, z0}, {x0, z1}, {x1, z0}, {x1, z1}}) {
-            leg(level, p, c[0], under - 1, c[1]);
-            for (int y = under; y <= shoulder; y++) putAir(level, p, c[0], y, c[1], PILLAR);
-            putAir(level, p, c[0], shoulder + 1, c[1], Blocks.END_ROD.defaultBlockState());
+            leg(level, p, c[0], under - 1, c[1], rnd);
+            // Up the room's side, coiling, and ending in an end rod.
+            tendril(level, p, c[0], under, c[1], 1, shoulder - under, rnd);
         }
-        leg(level, p, room.cx, under - 1, room.cz);
-        leg(level, p, (x0 + room.cx) / 2, under - 1, (z0 + room.cz) / 2);
-        leg(level, p, (x1 + room.cx) / 2, under - 1, (z1 + room.cz) / 2);
+        leg(level, p, room.cx, under - 1, room.cz, rnd);
+        leg(level, p, (x0 + room.cx) / 2, under - 1, (z0 + room.cz) / 2, rnd);
+        leg(level, p, (x1 + room.cx) / 2, under - 1, (z1 + room.cz) / 2, rnd);
 
-        Random rnd = new Random(room.seed ^ 0x51AB7E0F3C2D9A41L);
         if (room.id == 0) crown(level, p, room.cx, room.floorY + room.innerHeight + RoomType.SHELL, room.cz, 18 + rnd.nextInt(9), rnd);
         List<int[]> columns = HiveGeometry.roomShape(room, 4).columns;
         int spikes = 2 + rnd.nextInt(4);
@@ -203,7 +275,7 @@ public final class HiveEndCity {
             int x = (int) Math.floor(pt[0]), y = (int) Math.round(pt[1]) - 2, z = (int) Math.floor(pt[2]);
             p.set(x, y, z);
             if (!level.getBlockState(p).isAir()) continue;
-            leg(level, p, x, y, z);
+            leg(level, p, x, y, z, new Random(t.seed + k));
         }
     }
 
