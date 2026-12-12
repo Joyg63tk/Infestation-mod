@@ -25,7 +25,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Test commands for hive generation (operators only):
  * <ul>
- *   <li>/jginfest hive spawn &lt;tier&gt; : plans and builds a hive under you</li>
+ *   <li>/jginfest hive spawn &lt;tier&gt; : plans and builds a hive under you (tier 5 adds the End city over it)</li>
  *   <li>/jginfest hive grow : raises the nearest hive one tier (stand-in until growth is driven by mobs)</li>
  *   <li>/jginfest hive info : tier, build queue and simulation state of the nearest hive</li>
  *   <li>/jginfest hive discover : marks the nearest hive discovered, so it starts growing</li>
@@ -42,7 +42,7 @@ public final class HiveCommands {
         dispatcher.register(Commands.literal("jginfest").requires(s -> s.hasPermission(2))
                 .then(Commands.literal("hive")
                         .then(Commands.literal("spawn")
-                                .then(Commands.argument("tier", IntegerArgumentType.integer(1, 4))
+                                .then(Commands.argument("tier", IntegerArgumentType.integer(1, 5))
                                         .executes(ctx -> spawn(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "tier")))))
                         .then(Commands.literal("grow").executes(ctx -> grow(ctx.getSource())))
                         .then(Commands.literal("info").executes(ctx -> info(ctx.getSource())))
@@ -72,7 +72,7 @@ public final class HiveCommands {
         core.initialize(plan, tier, HiveCoreBlockEntity.allPartsUpTo(plan, tier));
         int built = core.buildQueued(level, Integer.MAX_VALUE);
         int waiting = core.queued();
-        source.sendSuccess(() -> Component.literal("Built a tier " + tier + " hive with " + plan.roomCount(tier)
+        source.sendSuccess(() -> Component.literal("Built a tier " + tier + " hive with " + plan.roomCount(Math.min(4, tier))
                 + " rooms (" + built + " parts) under " + corePos.getX() + " " + corePos.getY() + " " + corePos.getZ()
                 + (waiting > 0 ? "; " + waiting + " parts wait for their chunks to load." : ".")), true);
         return 1;
@@ -85,11 +85,11 @@ public final class HiveCommands {
             return 0;
         }
         if (!core.grow()) {
-            source.sendFailure(Component.literal("That hive is already a tier 4 Fortress."));
+            source.sendFailure(Component.literal("That hive is already tier 5, the highest."));
             return 0;
         }
         int built = core.buildQueued(source.getLevel(), Integer.MAX_VALUE);
-        source.sendSuccess(() -> Component.literal("Hive grew to tier " + core.tier() + "; built " + built + " parts"
+        source.sendSuccess(() -> Component.literal("Hive grew to tier " + core.displayTier() + "; built " + built + " parts"
                 + (core.queued() > 0 ? ", " + core.queued() + " wait for their chunks to load." : ".")), true);
         return 1;
     }
@@ -104,7 +104,7 @@ public final class HiveCommands {
         BlockPos p = core.getBlockPos();
         String planned = plan == null ? "no plan" : plan.roomCount(4) + " rooms planned up to tier 4";
         HiveRegistry registry = HiveRegistry.get(source.getLevel());
-        HiveRegistry.Record r = registry.ensure(p, core.tier());
+        HiveRegistry.Record r = registry.ensure(p, core.displayTier());
         String sim = (r.discovered ? "discovered" : "undiscovered (dormant)")
                 + (HiveAwake.isAwake(source.getLevel(), p) ? ", awake" : ", asleep")
                 + ", growth " + String.format("%.1f", r.growth / 24000.0) + " days"
@@ -112,7 +112,7 @@ public final class HiveCommands {
                 + ", growth speed x" + String.format("%.2f", r.growthFactor())
                 + infrastructure(r, registry.clock());
         source.sendSuccess(() -> Component.literal("Hive core at " + p.getX() + " " + p.getY() + " " + p.getZ()
-                + ": tier " + core.tier() + ", " + planned + ", " + core.queued() + " parts queued; " + sim
+                + ": tier " + core.displayTier() + (core.hasEndCity() ? " (" + core.cityStatus() + ")" : "") + ", " + planned + ", " + core.queued() + " parts queued; " + sim
                 + ". " + registry.hives().size() + " hives and " + registry.spreadSites().size()
                 + " spread sites in this dimension."), false);
         return 1;
@@ -136,7 +136,7 @@ public final class HiveCommands {
             return 0;
         }
         HiveRegistry registry = HiveRegistry.get(source.getLevel());
-        registry.ensure(core.getBlockPos(), core.tier()).discovered = true;
+        registry.ensure(core.getBlockPos(), core.displayTier()).discovered = true;
         registry.setDirty();
         source.sendSuccess(() -> Component.literal("The hive is discovered and will now grow."), true);
         return 1;

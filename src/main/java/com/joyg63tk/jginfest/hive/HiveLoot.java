@@ -126,13 +126,18 @@ public final class HiveLoot {
      * (lootRollsPerTier).
      */
     public static List<ItemStack> infrastructureDrops(InfrastructureType type, int tier, Random rnd) {
+        List<? extends Integer> rollsPerTier = InfestationConfig.INFRASTRUCTURE_LOOT_ROLLS.get();
+        int rolls = rollsPerTier.isEmpty() ? 2 : rollsPerTier.get(Math.max(0, Math.min(tier, rollsPerTier.size()) - 1));
+        return rollList(InfestationConfig.infrastructureLoot(type), rolls, rnd);
+    }
+
+    /** {@code rolls} weighted picks from an 'id,weight,min,max' config list. */
+    public static List<ItemStack> rollList(List<? extends String> list, int rolls, Random rnd) {
         List<Mineral> entries = new ArrayList<>();
-        for (String raw : InfestationConfig.infrastructureLoot(type)) {
+        for (String raw : list) {
             Mineral m = parseMineral(raw);
             if (m != null) entries.add(m);
         }
-        List<? extends Integer> rollsPerTier = InfestationConfig.INFRASTRUCTURE_LOOT_ROLLS.get();
-        int rolls = rollsPerTier.isEmpty() ? 2 : rollsPerTier.get(Math.max(0, Math.min(tier, rollsPerTier.size()) - 1));
         List<ItemStack> out = new ArrayList<>();
         for (int i = 0; i < rolls; i++) {
             Mineral m = pickWeighted(entries, Mineral::weight, rnd);
