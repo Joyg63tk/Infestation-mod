@@ -28,7 +28,7 @@ public final class CityPlanner {
                 new int[]{6, 11, 16, 22},
                 new int[]{8, 14, 20, 26},
                 new int[]{44, 44, 48, 52},
-                new int[]{1, 1, 2, 3},
+                new int[]{1, 2, 3, 4},
                 -8, -1000, flat, flat);
     }
 
@@ -51,7 +51,7 @@ public final class CityPlanner {
     }
 
     /** Longest ramp kept from a room down to the ground, so the city's ways in don't run far out. */
-    private static final int MAX_ENTRANCE_RUN = 40;
+    private static final int MAX_ENTRANCE_RUN = 60;
 
     /** Drops long entrance ramps, keeping at least the shortest one. */
     private static void pruneEntrances(HivePlan plan) {

@@ -1107,14 +1107,15 @@ public final class HiveBuilder {
                 frame.setItem(new ItemStack(net.minecraft.world.item.Items.ELYTRA), false);
                 level.addFreshEntity(frame);
             }
-            int[] head = pick(free(0.25, 0.5));
+            // The vault is small: the lane to its door covers its middle, so its furnishings stand by the walls.
+            int[] head = pick(free(0.7, 0.95));
             if (head != null) {
                 set(head[0], floorY, head[1], b(Blocks.PURPUR_PILLAR));
                 set(head[0], floorY + 1, head[1], b(Blocks.DRAGON_HEAD));
             }
             endChests(2);
-            int[] spot = pick(free(0.3, 0.7));
-            if (spot != null && canSet(spot[0], floorY, spot[1])) {
+            int[] spot = pick(free(0.7, 0.95));
+            if (spot != null && canSet(spot[0], floorY, spot[1]) && get(spot[0], floorY, spot[1]).isAir()) {
                 set(spot[0], floorY, spot[1], b(Blocks.BARREL));
                 if (level.getBlockEntity(cursor.set(spot[0], floorY, spot[1])) instanceof net.minecraft.world.level.block.entity.BarrelBlockEntity barrel) {
                     List<ItemStack> loot = HiveLoot.rollList(InfestationConfig.END_CITY_LOOT.get(), InfestationConfig.END_CITY_BARREL_ROLLS.get(), rnd);
@@ -1125,7 +1126,7 @@ public final class HiveBuilder {
 
         /** Chests of End city treasure on free floor spots. */
         void endChests(int count) {
-            List<int[]> spots = free(0.3, 0.75);
+            List<int[]> spots = free(0.55, 0.95);
             for (int i = 0; i < count; i++) {
                 int[] c = pick(spots);
                 if (c == null || !canSet(c[0], floorY, c[1]) || !get(c[0], floorY, c[1]).isAir()) continue;
