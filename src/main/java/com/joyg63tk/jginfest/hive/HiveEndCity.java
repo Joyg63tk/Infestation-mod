@@ -201,7 +201,8 @@ public final class HiveEndCity {
 
     /** The shaft up from the ground inside the walls, with a ladder, coming out on the island's top. */
     public void buildStalk(ServerLevel level, int top) {
-        int ground = groundY(level, stalkX, stalkZ);
+        // Measured from under the island: from above, the island itself would read as the ground.
+        int ground = groundY(level, stalkX, stalkZ, top - maxDepth - 2);
         BlockState wall = Blocks.PURPUR_BLOCK.defaultBlockState();
         BlockState pillar = Blocks.PURPUR_PILLAR.defaultBlockState();
         BlockState ladder = Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.SOUTH);
@@ -291,9 +292,10 @@ public final class HiveEndCity {
         RandomizableContainer.setBlockEntityLootTable(level, level.getRandom(), pos, BuiltInLootTables.END_CITY_TREASURE);
     }
 
-    /** The top solid ground block, looking past trees, plants and the hive's own blocks. */
-    private static int groundY(ServerLevel level, int x, int z) {
-        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1, z);
+    /** The top solid ground block at or below {@code below}, looking past trees and plants. */
+    private static int groundY(ServerLevel level, int x, int z, int below) {
+        int start = Math.min(below, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1);
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(x, start, z);
         while (p.getY() > level.getMinBuildHeight()) {
             BlockState s = level.getBlockState(p);
             if (s.is(BlockTags.LOGS) || s.is(BlockTags.LEAVES) || !s.blocksMotion()) p.move(0, -1, 0);
