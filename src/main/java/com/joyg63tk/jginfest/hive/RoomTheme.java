@@ -18,7 +18,7 @@ public enum RoomTheme {
     public static RoomTheme of(RoomType type, int tier) {
         return switch (type) {
             case BROOD_CHAMBER, LARDER -> CRIMSON_FOREST;
-            case MUSHROOM_FARM, GRAZER_PEN -> WARPED_FOREST;
+            case MUSHROOM_FARM, GRAZER_PEN, CISTERN -> WARPED_FOREST;
             case SCAVENGER_STASH -> SOUL_SAND_VALLEY;
             case GUARD_POST -> tier >= 4 ? FORTRESS : SOUL_SAND_VALLEY;
             case QUEEN_CHAMBER, CORE_CHAMBER -> tier >= 4 ? FORTRESS : BASALT_DELTAS;
