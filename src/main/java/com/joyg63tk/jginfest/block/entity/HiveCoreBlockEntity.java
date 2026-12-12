@@ -789,9 +789,11 @@ public class HiveCoreBlockEntity extends BlockEntity {
             for (PlannedTunnel t : c.plan.tunnels)
                 if (t.entrance && Math.hypot(x - t.doorB.x(), z - t.doorB.z()) < t.moundRadius + 8) blocked = true;
             for (int[] o : out) if (Math.abs(o[0] - x) < 5 && Math.abs(o[1] - z) < 5) blocked = true;
-            // Not in among the city's own rooms and supports.
+            // Not in among the city's own rooms, tunnels and supports: a chorus tree spreads up to 8 blocks.
             for (PlannedRoom r : c.plan.rooms)
-                if (x >= r.box.minX() - 4 && x <= r.box.maxX() + 4 && z >= r.box.minZ() - 4 && z <= r.box.maxZ() + 4) blocked = true;
+                if (x >= r.box.minX() - 10 && x <= r.box.maxX() + 10 && z >= r.box.minZ() - 10 && z <= r.box.maxZ() + 10) blocked = true;
+            for (PlannedTunnel t : c.plan.tunnels)
+                if (!t.entrance && x >= t.box.minX() - 6 && x <= t.box.maxX() + 6 && z >= t.box.minZ() - 6 && z <= t.box.maxZ() + 6) blocked = true;
             if (!blocked) out.add(new int[]{x, z});
         }
         return out;
