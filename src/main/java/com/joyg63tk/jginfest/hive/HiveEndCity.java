@@ -48,6 +48,8 @@ public final class HiveEndCity {
     public final int radius;
     @Nullable
     private Set<Long> open;
+    @Nullable
+    private Set<Long> roomOpen;
 
     private HiveEndCity(HivePlan plan, int groundY) {
         this.plan = plan;
@@ -96,6 +98,7 @@ public final class HiveEndCity {
         if (open == null) {
             Set<Long> out = new HashSet<>();
             for (PlannedRoom r : plan.rooms) out.addAll(HiveGeometry.roomShape(r, 4).interior);
+            roomOpen = new HashSet<>(out);
             for (PlannedTunnel t : plan.tunnels) {
                 PlannedRoom a = plan.rooms.get(t.roomA);
                 PlannedRoom b = t.roomB < 0 ? null : plan.rooms.get(t.roomB);
@@ -111,13 +114,15 @@ public final class HiveEndCity {
     /** The open-space set is only needed while building. */
     public void finished() {
         open = null;
+        roomOpen = null;
     }
 
     private HiveBuilder builder(ServerLevel level, Box box) {
         Set<Long> space = openSpace();
+        Set<Long> rooms = roomOpen;
         BoundingBox clip = new BoundingBox(box.minX(), Math.max(level.getMinBuildHeight(), box.minY()), box.minZ(),
                 box.maxX(), Math.min(level.getMaxBuildHeight() - 1, box.maxY()), box.maxZ());
-        return HiveBuilder.runtime(level, clip, 4).endCity(space::contains);
+        return HiveBuilder.runtime(level, clip, 4).endCity(space::contains, rooms::contains);
     }
 
     public void buildRoom(ServerLevel level, int i) {

@@ -68,6 +68,8 @@ public final class HiveBuilder {
     private boolean endCity;
     /** In the End city: air that belongs to a room or tunnel and must not be walled over. */
     private java.util.function.LongPredicate openSpace = p -> true;
+    /** In the End city: positions inside a room, which tunnels leave alone so room furnishings survive. */
+    private java.util.function.LongPredicate roomSpace = p -> false;
     private final BlockState egg = ModBlocks.HIVE_EGG.get().defaultBlockState();
     private final BlockState web = Blocks.COBWEB.defaultBlockState();
 
@@ -103,9 +105,10 @@ public final class HiveBuilder {
      * Switches this builder to the End city of a tier 5 hive. {@code openSpace} says which air positions are
      * the inside of the city's rooms and tunnels; tunnel walls go up everywhere else, even in open air.
      */
-    public HiveBuilder endCity(java.util.function.LongPredicate openSpace) {
+    public HiveBuilder endCity(java.util.function.LongPredicate openSpace, java.util.function.LongPredicate roomSpace) {
         this.endCity = true;
         this.openSpace = openSpace;
+        this.roomSpace = roomSpace;
         this.light = Blocks.PEARLESCENT_FROGLIGHT.defaultBlockState();
         return this;
     }
@@ -1269,13 +1272,17 @@ public final class HiveBuilder {
         TunnelShape shape = HiveGeometry.tunnelShape(t, depthA, depthB);
         if (t.entrance) buildEntranceSurface(t, shape);
 
-        for (long p : shape.tube) set(p, air);
+        // In the End city the rooms are already furnished: a tunnel only opens the way up to their walls.
+        for (long p : shape.tube) if (!(endCity && roomSpace.test(p))) set(p, air);
         RoomShape shapeA = null, shapeB = null;
         for (long p : HiveGeometry.shell(shape.tube)) {
             int x = HiveGeometry.x(p), y = HiveGeometry.y(p), z = HiveGeometry.z(p);
             if (!canSet(x, y, z)) continue;
             BlockState current = get(x, y, z);
-            if (current.is(Blocks.COBWEB) || current.is(ModBlocks.HIVE_EGG.get()) || current.is(ModBlocks.RESIN_COCOON.get())) continue;
+            if (endCity) {
+                // Never wall over the inside of a room or of another tunnel; anything else gets walled, cobwebs too.
+                if (openSpace.test(p)) continue;
+            } else if (current.is(Blocks.COBWEB) || current.is(ModBlocks.HIVE_EGG.get()) || current.is(ModBlocks.RESIN_COCOON.get())) continue;
             if (current.isAir() && !(endCity && !openSpace.test(p))) {
                 // Walls and ceilings stay open where a cave, a ravine or the open sky crosses the tunnel. The floor
                 // is always laid, so a cave cannot leave a gap underfoot, except at the mouth of an entrance and
@@ -1302,7 +1309,8 @@ public final class HiveBuilder {
                 else set(x, y, z, hardened);
             }
         }
-        if (extraLayers(tier) > 0) {
+        // City tunnels hang in the air and run into furnished rooms: no extra layers for them.
+        if (extraLayers(tier) > 0 && !endCity) {
             LinkedHashSet<Long> sealed = new LinkedHashSet<>(shape.tube);
             sealed.addAll(HiveGeometry.shell(shape.tube));
             thicken(sealed, tier >= 3 ? chitin : hardened);
