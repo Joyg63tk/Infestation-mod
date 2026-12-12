@@ -612,8 +612,10 @@ public class HiveCoreBlockEntity extends BlockEntity {
         return true;
     }
 
-    private static final int CITY_DEMOLISH = 0, CITY_ROOMS = 1, CITY_TUNNELS = 2, CITY_DRESS_ROOMS = 3, CITY_DRESS_TUNNELS = 4;
-    private static final String[] CITY_PHASES = {"clearing towers", "room", "tunnel", "scaffolding room", "scaffolding tunnel"};
+    private static final int CITY_DEMOLISH = 0, CITY_ROOMS = 1, CITY_TUNNELS = 2, CITY_DRESS_ROOMS = 3, CITY_DRESS_TUNNELS = 4, CITY_CHORUS = 5;
+    private static final String[] CITY_PHASES = {"clearing towers", "room", "tunnel", "scaffolding room", "scaffolding tunnel", "chorus tree"};
+    /** Chorus trees planted per build step. */
+    private static final int CHORUS_PER_STEP = 4;
 
     private int[] citySize() {
         if (citySize == null) {
@@ -739,18 +741,79 @@ public class HiveCoreBlockEntity extends BlockEntity {
             }
             case CITY_DRESS_TUNNELS -> {
                 if (cityIndex >= c.tunnels()) {
-                    cityDone = true;
                     c.finished();
-                    setChanged();
-                    return true;
+                    return nextCityPhase();
                 }
                 if (!loaded(level, c.tunnelBox(cityIndex))) return false;
                 c.dressTunnel(level, cityIndex++);
+            }
+            case CITY_CHORUS -> {
+                List<int[]> spots = chorusSpots(c, p);
+                if (cityIndex >= spots.size()) {
+                    cityDone = true;
+                    setChanged();
+                    return true;
+                }
+                for (int k = 0; k < CHORUS_PER_STEP && cityIndex < spots.size(); k++) {
+                    int[] s = spots.get(cityIndex);
+                    if (!level.hasChunk(s[0] >> 4, s[1] >> 4)) return k > 0;
+                    plantChorus(level, s[0], s[1]);
+                    cityIndex++;
+                }
             }
             default -> cityDone = true;
         }
         setChanged();
         return true;
+    }
+
+    /**
+     * Where chorus trees grow on the ground inside the fortress ring: scattered over the ring, one per 300
+     * square blocks or so, clear of the wall, the towers, the spire and every entrance.
+     */
+    private List<int[]> chorusSpots(HiveEndCity c, HivePerimeter p) {
+        List<int[]> out = new ArrayList<>();
+        HivePlan plan = plan();
+        if (plan == null) return out;
+        java.util.Random rnd = new java.util.Random(plan.seed ^ 0x2C1B3C6D4E5F6A7BL);
+        int wanted = (int) Math.min(120, Math.PI * p.radius * p.radius / 300);
+        PlannedRoom sr = spireRoom >= 0 && spireRoom < plan.rooms.size() ? plan.rooms.get(spireRoom) : null;
+        for (int attempt = 0; attempt < wanted * 4 && out.size() < wanted; attempt++) {
+            double a = rnd.nextDouble() * Math.PI * 2, d = Math.sqrt(rnd.nextDouble()) * (p.radius - 9);
+            int x = (int) Math.round(p.centerX + Math.cos(a) * d), z = (int) Math.round(p.centerZ + Math.sin(a) * d);
+            if (p.inWallBand(x, z) || p.onTower(x, z)) continue;
+            if (sr != null && Math.abs(x - sr.cx) <= HiveBuilder.SPIRE_REACH + 2 && Math.abs(z - sr.cz) <= HiveBuilder.SPIRE_REACH + 2) continue;
+            boolean blocked = false;
+            for (PlannedTunnel t : plan.tunnels)
+                if (t.entrance && Math.hypot(x - t.doorB.x(), z - t.doorB.z()) < t.moundRadius + 6) blocked = true;
+            for (PlannedTunnel t : c.plan.tunnels)
+                if (t.entrance && Math.hypot(x - t.doorB.x(), z - t.doorB.z()) < t.moundRadius + 8) blocked = true;
+            for (int[] o : out) if (Math.abs(o[0] - x) < 5 && Math.abs(o[1] - z) < 5) blocked = true;
+            if (!blocked) out.add(new int[]{x, z});
+        }
+        return out;
+    }
+
+    /** A chorus tree as on the End's islands, on a patch of End stone laid into the ground. */
+    private void plantChorus(ServerLevel level, int x, int z) {
+        int ground = naturalGroundY(level, x, z);
+        BlockPos base = new BlockPos(x, ground, z);
+        BlockState below = level.getBlockState(base);
+        if (!below.getFluidState().isEmpty() || !below.blocksMotion()) return;
+        BlockPos.MutableBlockPos q = new BlockPos.MutableBlockPos();
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++) {
+                if (Math.abs(dx) + Math.abs(dz) == 2 && level.getRandom().nextBoolean()) continue;
+                q.set(x + dx, naturalGroundY(level, x + dx, z + dz), z + dz);
+                if (level.getBlockState(q).blocksMotion() && !level.getBlockState(q).is(ModTags.HIVE_BLOCKS))
+                    level.setBlock(q, Blocks.END_STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
+        level.setBlock(base, Blocks.END_STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+        BlockPos at = base.above();
+        BlockState there = level.getBlockState(at);
+        if (!there.isAir() && there.canBeReplaced()) level.setBlock(at, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+        if (!level.isEmptyBlock(at)) return;
+        net.minecraft.world.level.block.ChorusFlowerBlock.generatePlant(level, at, level.getRandom(), 8);
     }
 
     private boolean nextCityPhase() {
