@@ -13,7 +13,9 @@ public enum RoomTheme {
     SOUL_SAND_VALLEY,
     BASALT_DELTAS,
     NETHER_WASTES,
-    FORTRESS;
+    FORTRESS,
+    /** Every room of a tier 5 hive's End city: End blocks in place of Nether ones, purpur for structure. */
+    END;
 
     public static RoomTheme of(RoomType type, int tier) {
         return switch (type) {

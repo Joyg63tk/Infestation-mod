@@ -36,4 +36,17 @@ public final class HiveTiering {
         }
         return tier;
     }
+
+    /**
+     * Whether a tier 4 hive at this core position rises to tier 5 and raises an End city over its walls. Fixed
+     * per position, so a natural tier 4 hive and one that grew to tier 4 get the same answer every time.
+     */
+    public static boolean ascends(BlockPos core) {
+        long h = core.asLong() * 0x9E3779B97F4A7C15L;
+        h ^= h >>> 31;
+        h *= 0xBF58476D1CE4E5B9L;
+        h ^= h >>> 29;
+        double roll = (h >>> 11) * 0x1.0p-53;
+        return roll < InfestationConfig.TIER5_CHANCE.get();
+    }
 }

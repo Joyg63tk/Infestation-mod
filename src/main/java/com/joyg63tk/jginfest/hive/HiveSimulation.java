@@ -80,11 +80,11 @@ public final class HiveSimulation {
             if (!record.discovered) continue;
             HiveCoreBlockEntity core = loadedCore(level, record.core);
             if (core != null) {
-                record.tier = Math.max(record.tier, core.tier());
+                record.tier = Math.max(record.tier, core.displayTier());
                 record.visitTier = record.tier;
             }
             boolean active = core != null || simulateUnloaded;
-            if (record.tier < 4 && active && (core != null || record.tier < record.visitTier + maxCatchUp)) {
+            if (record.tier < maxTier(record) && active && (core != null || record.tier < record.visitTier + maxCatchUp)) {
                 record.growth += Math.round(STEP * record.growthFactor());
                 long need = daysForTier(record.tier) * DAY;
                 if (record.growth >= need) {
@@ -108,12 +108,17 @@ public final class HiveSimulation {
     /** Every player on the server hears it when a hive grows: the danger is rising somewhere. */
     private static void announceEvolution(ServerLevel level, HiveRegistry.Record record) {
         if (!InfestationConfig.ANNOUNCE_HIVE_EVOLUTION.get()) return;
-        MutableComponent message = Component.translatable("message.jginfest.hive_evolved." + Math.min(4, record.tier));
+        MutableComponent message = Component.translatable("message.jginfest.hive_evolved." + Math.min(5, record.tier));
         if (InfestationConfig.ANNOUNCE_HIVE_LOCATION.get()) {
             int x = Math.round(record.core.getX() / 100f) * 100, z = Math.round(record.core.getZ() / 100f) * 100;
             message.append(Component.translatable("message.jginfest.hive_evolved.location", x, z));
         }
         level.getServer().getPlayerList().broadcastSystemMessage(message.withStyle(ChatFormatting.DARK_PURPLE), false);
+    }
+
+    /** Tier 4 is the top for most hives; the share picked by tier5Chance go on to tier 5 and its End city. */
+    private static int maxTier(HiveRegistry.Record record) {
+        return HiveTiering.ascends(record.core) ? 5 : 4;
     }
 
     private static long daysForTier(int tier) {

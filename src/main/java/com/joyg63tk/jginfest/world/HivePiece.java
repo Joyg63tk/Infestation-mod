@@ -3,6 +3,7 @@ package com.joyg63tk.jginfest.world;
 import com.joyg63tk.jginfest.block.entity.HiveCoreBlockEntity;
 import com.joyg63tk.jginfest.hive.HiveBuilder;
 import com.joyg63tk.jginfest.hive.HivePlanNbt;
+import com.joyg63tk.jginfest.hive.HiveTiering;
 import com.joyg63tk.jginfest.hive.plan.Box;
 import com.joyg63tk.jginfest.hive.plan.HivePlan;
 import com.joyg63tk.jginfest.hive.plan.PlannedRoom;
@@ -81,7 +82,7 @@ public class HivePiece extends StructurePiece {
                 int[] core = plan.corePos();
                 BlockPos corePos = new BlockPos(core[0], core[1], core[2]);
                 if (chunkBox.isInside(corePos) && level.getBlockEntity(corePos) instanceof HiveCoreBlockEntity be) {
-                    be.initialize(plan, tier, Arrays.stream(data.getIntArray("Pending")).boxed().toList());
+                    be.initialize(plan, tier >= 4 && HiveTiering.ascends(corePos) ? 5 : tier, Arrays.stream(data.getIntArray("Pending")).boxed().toList());
                 }
             }
         } else if (data.contains("Tunnel")) {

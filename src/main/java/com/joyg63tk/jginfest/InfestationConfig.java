@@ -50,6 +50,11 @@ public final class InfestationConfig {
             .comment("Base chance for a new hive to start one tier higher, before distance and days are added.")
             .defineInRange("higherTierChance", 0.12, 0.0, 1.0);
 
+    public static final ModConfigSpec.DoubleValue TIER5_CHANCE = BUILDER
+            .comment("Share of tier 4 hives that become tier 5 and raise an End city over their walls. It applies to",
+                    "hives that generate at tier 4 and to hives that grow to it; which hives rise is fixed per hive.")
+            .defineInRange("tier5Chance", 0.25, 0.0, 1.0);
+
     public static final ModConfigSpec.ConfigValue<List<? extends Integer>> ROOM_COUNT_MIN = BUILDER
             .comment("Minimum rooms per tier (Burrow, Nest, Hive, Fortress), queen chamber included, before the multiplier.")
             .defineList("roomCountMin", List.of(8, 15, 25, 35), () -> 8, o -> o instanceof Integer i && i >= 1);
@@ -248,6 +253,22 @@ public final class InfestationConfig {
 
     static {
         BUILDER.pop(); // infrastructure
+        BUILDER.comment("The End city a tier 5 hive raises over its walls.").push("end_city");
+    }
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> END_CITY_LOOT = BUILDER
+            .comment("What fills the barrel in the city's main tower: 'id,weight,min,max' entries, as for structures.",
+                    "The chests use vanilla End city treasure, and the main tower always shows an elytra.")
+            .defineListAllowEmpty("barrelLoot", List.of(
+                    "minecraft:shulker_shell,4,2,4", "minecraft:chorus_fruit,3,4,10", "minecraft:popped_chorus_fruit,2,3,8",
+                    "minecraft:ender_pearl,3,2,5", "minecraft:end_rod,2,2,6", "minecraft:dragon_breath,1,1,3",
+                    "minecraft:purpur_block,2,8,16"), () -> "", o -> o instanceof String);
+    public static final ModConfigSpec.IntValue END_CITY_BARREL_ROLLS = BUILDER
+            .comment("How many entries of barrelLoot fill the main tower's barrel.")
+            .defineInRange("barrelRolls", 6, 0, 27);
+
+    static {
+        BUILDER.pop(); // end_city
         BUILDER.pop(); // hive
     }
 

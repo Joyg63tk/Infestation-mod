@@ -26,6 +26,10 @@ public final class HivePlanner {
      * queen is always on the lowest floor and the hive builds upward from her.
      */
     private static final int MAX_ABOVE_CORE = 44, MAX_BELOW_CORE = 0;
+    /** Floors may rise this far above the core: {@link #MAX_ABOVE_CORE} for a hive, more for a taller layout. */
+    private final int maxAboveCore;
+    /** Added to the chance of joining a room by a switchback, which stacks rooms over each other. */
+    private final double switchbackBonus;
     /** Entrances open from rooms at least this many rooms away from the core, where the hive allows. */
     private static final int MIN_ENTRANCE_HOPS = 3;
 
@@ -33,8 +37,10 @@ public final class HivePlanner {
     private final Random rnd;
     private final HivePlan plan;
 
-    private HivePlanner(PlannerSettings settings, long seed, int x, int y, int z) {
+    private HivePlanner(PlannerSettings settings, long seed, int x, int y, int z, int maxAboveCore, double switchbackBonus) {
         this.settings = settings;
+        this.maxAboveCore = maxAboveCore;
+        this.switchbackBonus = switchbackBonus;
         this.rnd = new Random(seed);
         this.plan = new HivePlan(seed, x, y, z);
     }
@@ -43,7 +49,15 @@ public final class HivePlanner {
      * @param x,y,z the core chamber's floor centre; the core sits on it
      */
     public static HivePlan plan(PlannerSettings settings, long seed, int x, int y, int z) {
-        HivePlanner p = new HivePlanner(settings, seed, x, y, z);
+        return plan(settings, seed, x, y, z, MAX_ABOVE_CORE, 0);
+    }
+
+    /**
+     * A plan with floors allowed up to {@code maxAboveCore} over the core and rooms stacked by switchbacks
+     * more often, for a taller, more vertical layout.
+     */
+    public static HivePlan plan(PlannerSettings settings, long seed, int x, int y, int z, int maxAboveCore, double switchbackBonus) {
+        HivePlanner p = new HivePlanner(settings, seed, x, y, z, maxAboveCore, switchbackBonus);
         p.run();
         return p.plan;
     }
@@ -151,7 +165,7 @@ public final class HivePlanner {
         int innerW = type.widthAt(tier) + jitterSize();
         int innerD = type.widthAt(tier) + jitterSize();
         int innerH = type.heightAt(tier);
-        double switchbackChance = tier == 1 ? 0.2 : 0.35;
+        double switchbackChance = (tier == 1 ? 0.2 : 0.35) + switchbackBonus;
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
             PlannedRoom parent = pickParent(tier);
             if (parent == null) return false;
@@ -173,7 +187,7 @@ public final class HivePlanner {
         int length = 9 + rnd.nextInt(10);
         int lateral = rnd.nextInt(11) - 5;
         int dy = rnd.nextInt(15) - 5;
-        if (parent.floorY + dy > plan.originY + MAX_ABOVE_CORE) dy = -Math.abs(dy);
+        if (parent.floorY + dy > plan.originY + maxAboveCore) dy = -Math.abs(dy);
         if (parent.floorY + dy < plan.originY - MAX_BELOW_CORE) dy = Math.abs(dy);
         // The stubs at each end are flat, so only the middle of the tunnel climbs: keep it under 1 block per step.
         int maxRise = (int) Math.floor((length - 4) * SWITCHBACK_SLOPE);
@@ -227,7 +241,7 @@ public final class HivePlanner {
         }
         if (!down) {
             floorY = parent.box.maxY() + GAP + 1 + rnd.nextInt(4) + RoomType.SHELL;
-            if (floorY > plan.originY + MAX_ABOVE_CORE) return false;
+            if (floorY > plan.originY + maxAboveCore) return false;
         }
         if (floorY < settings.minY()) return false;
         // The two ramps run side by side, so the new door is offset sideways by more than a tunnel's width.
