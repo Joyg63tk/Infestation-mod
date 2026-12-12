@@ -63,7 +63,11 @@ public final class HiveBuilder {
     private final BlockState hardened;
     private final BlockState chitin;
     /** The hive's light source. Kept scarce so hives stay dim. */
-    private final BlockState light = Blocks.SHROOMLIGHT.defaultBlockState();
+    private BlockState light = Blocks.SHROOMLIGHT.defaultBlockState();
+    /** Building a tier 5 hive's End city: End theme everywhere, no Nether overgrowth, tunnels walled in the open. */
+    private boolean endCity;
+    /** In the End city: air that belongs to a room or tunnel and must not be walled over. */
+    private java.util.function.LongPredicate openSpace = p -> true;
     private final BlockState egg = ModBlocks.HIVE_EGG.get().defaultBlockState();
     private final BlockState web = Blocks.COBWEB.defaultBlockState();
 
@@ -93,6 +97,17 @@ public final class HiveBuilder {
         for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, area)) boxes.add(e.getBoundingBox());
         builder.occupied = boxes;
         return builder;
+    }
+
+    /**
+     * Switches this builder to the End city of a tier 5 hive. {@code openSpace} says which air positions are
+     * the inside of the city's rooms and tunnels; tunnel walls go up everywhere else, even in open air.
+     */
+    public HiveBuilder endCity(java.util.function.LongPredicate openSpace) {
+        this.endCity = true;
+        this.openSpace = openSpace;
+        this.light = Blocks.PEARLESCENT_FROGLIGHT.defaultBlockState();
+        return this;
     }
 
     private boolean occupied(int x, int y, int z) {
@@ -129,7 +144,8 @@ public final class HiveBuilder {
      *
      * @return 0 outside a patch, 1 inside a crimson patch, 2 inside a warped patch
      */
-    private static int overgrowth(int x, int y, int z) {
+    private int overgrowth(int x, int y, int z) {
+        if (endCity) return 0;
         double patch = HiveGeometry.hash01(OVERGROWTH_SALT, x >> 2, y >> 2, z >> 2);
         if (patch >= 0.14) return 0;
         return HiveGeometry.hash01(OVERGROWTH_SALT + 1, x >> 3, y >> 3, z >> 3) < 0.5 ? 1 : 2;
@@ -204,7 +220,7 @@ public final class HiveBuilder {
         LinkedHashSet<Long> sealed = new LinkedHashSet<>(both);
         sealed.addAll(outer);
         thicken(sealed, outerState);
-        RoomTheme theme = RoomTheme.of(room.type, tier);
+        RoomTheme theme = endCity ? RoomTheme.END : RoomTheme.of(room.type, tier);
         for (long p : inner) {
             int x = HiveGeometry.x(p), y = HiveGeometry.y(p), z = HiveGeometry.z(p);
             double h = HiveGeometry.hash01(seed, x, y, z);
@@ -229,6 +245,12 @@ public final class HiveBuilder {
             return;
         }
         Decor d = new Decor(room, shape, theme);
+        if (endCity) {
+            d.endRoom();
+            d.themeDecor();
+            if (room.type == RoomType.CISTERN) d.cisternPool();
+            return;
+        }
         switch (room.type) {
             case QUEEN_CHAMBER -> d.queen();
             case CORE_CHAMBER -> d.core();
@@ -508,6 +530,7 @@ public final class HiveBuilder {
                     0.04, Blocks.NETHER_QUARTZ_ORE);
             case FORTRESS -> weighted(pick, 0.35, Blocks.POLISHED_BLACKSTONE_BRICKS, 0.15, Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS,
                     0.3, Blocks.NETHER_BRICKS, 0.15, Blocks.POLISHED_BLACKSTONE, 0.05, Blocks.GILDED_BLACKSTONE);
+            case END -> weighted(pick, 0.5, Blocks.END_STONE, 0.3, Blocks.END_STONE_BRICKS, 0.2, Blocks.PURPUR_BLOCK);
         };
     }
 
@@ -526,6 +549,8 @@ public final class HiveBuilder {
             case FORTRESS -> weighted(pick, 0.3, Blocks.NETHER_BRICKS, 0.25, Blocks.POLISHED_BLACKSTONE_BRICKS,
                     0.12, Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS, 0.1, Blocks.BLACKSTONE, 0.08, Blocks.CHISELED_POLISHED_BLACKSTONE,
                     0.06, Blocks.GILDED_BLACKSTONE, 0.05, Blocks.CRYING_OBSIDIAN, 0.04, Blocks.OBSIDIAN);
+            case END -> weighted(pick, 0.55, Blocks.END_STONE, 0.25, Blocks.END_STONE_BRICKS, 0.12, Blocks.PURPUR_BLOCK,
+                    0.05, Blocks.PURPUR_PILLAR, 0.03, Blocks.OBSIDIAN);
         };
     }
 
@@ -537,6 +562,7 @@ public final class HiveBuilder {
             case BASALT_DELTAS -> weighted(pick, 0.55, Blocks.BASALT, 0.45, Blocks.BLACKSTONE);
             case NETHER_WASTES -> weighted(pick, 0.92, Blocks.NETHERRACK, 0.08, Blocks.GLOWSTONE);
             case FORTRESS -> weighted(pick, 0.5, Blocks.NETHER_BRICKS, 0.4, Blocks.POLISHED_BLACKSTONE_BRICKS, 0.1, Blocks.GOLD_BLOCK);
+            case END -> weighted(pick, 0.6, Blocks.END_STONE, 0.25, Blocks.PURPUR_BLOCK, 0.15, Blocks.END_STONE_BRICKS);
         };
     }
 
@@ -560,6 +586,7 @@ public final class HiveBuilder {
                 case SOUL_SAND_VALLEY, BASALT_DELTAS -> b(Blocks.BASALT);
                 case NETHER_WASTES -> hardened;
                 case FORTRESS -> b(Blocks.NETHER_BRICKS);
+                case END -> b(Blocks.PURPUR_PILLAR);
             };
             this.rnd = new Random(room.seed ^ 0x5DEECE66DL);
             this.floorY = room.floorY;
@@ -999,6 +1026,7 @@ public final class HiveBuilder {
                         if (c != null) glowstoneCluster(c);
                     }
                 }
+                case END -> endDecor();
                 case FORTRESS -> {
                     for (int[] col : free(0.3, 1.0)) {
                         double h = hash(col[0], floorY, col[1], 150);
@@ -1031,6 +1059,104 @@ public final class HiveBuilder {
                         }
                     }
                 }
+            }
+        }
+
+        // -------------------------------------------------------------- End city rooms
+
+        /** What a room of the End city holds, by the type the hive planner gave it. */
+        void endRoom() {
+            switch (room.type) {
+                case CORE_CHAMBER -> vault();
+                case QUEEN_CHAMBER -> {
+                    for (int[] col : free(0.5, 0.62)) if (hash(col[0], floorY, col[1], 210) < 0.18) pillar(col[0], col[1], accent);
+                    endChests(2);
+                }
+                case SCAVENGER_STASH -> endChests(2 + rnd.nextInt(2));
+                case MINERAL_STOCKPILE -> {
+                    int heaps = 2 + rnd.nextInt(3);
+                    for (int i = 0; i < heaps; i++) {
+                        int[] c = pick(free(0.2, 0.75));
+                        if (c != null) heap(c[0], c[1], 6 + rnd.nextInt(8),
+                                () -> rnd.nextDouble() < 0.25 ? b(Blocks.OBSIDIAN) : rnd.nextDouble() < 0.5 ? b(Blocks.END_STONE) : b(Blocks.PURPUR_BLOCK));
+                    }
+                    endChests(1);
+                }
+                case BROOD_CHAMBER, LARDER, MUSHROOM_FARM, GRAZER_PEN -> chorusGarden();
+                case GUARD_POST, TUNNEL_JUNCTION -> {
+                    for (int[] col : free(0.5, 0.75)) if (hash(col[0], floorY, col[1], 211) < 0.08) pillar(col[0], col[1], accent);
+                }
+                case CISTERN -> { }
+            }
+            ceilingLights(light, 0.012, 212);
+        }
+
+        /**
+         * The summit, where the hive keeps its core underground: the city's prize. An elytra lies on a purpur
+         * pedestal ringed with end rods, with a dragon head, End city chests and a barrel of End goods around it.
+         */
+        void vault() {
+            for (int[] col : shape.columns) if (q(col) < 0.3) set(col[0], floorY - 1, col[1], b(Blocks.PURPUR_BLOCK));
+            int cx = room.cx, cz = room.cz;
+            set(cx, floorY, cz, b(Blocks.PURPUR_PILLAR));
+            for (int dx = -1; dx <= 1; dx += 2)
+                for (int dz = -1; dz <= 1; dz += 2) set(cx + dx, floorY, cz + dz, b(Blocks.END_ROD));
+            if (canSet(cx, floorY + 1, cz)) {
+                net.minecraft.world.entity.decoration.ItemFrame frame = new net.minecraft.world.entity.decoration.ItemFrame(
+                        level.getLevel(), new BlockPos(cx, floorY + 1, cz), Direction.UP);
+                frame.setItem(new ItemStack(net.minecraft.world.item.Items.ELYTRA), false);
+                level.addFreshEntity(frame);
+            }
+            int[] head = pick(free(0.25, 0.5));
+            if (head != null) {
+                set(head[0], floorY, head[1], b(Blocks.PURPUR_PILLAR));
+                set(head[0], floorY + 1, head[1], b(Blocks.DRAGON_HEAD));
+            }
+            endChests(2);
+            int[] spot = pick(free(0.3, 0.7));
+            if (spot != null && canSet(spot[0], floorY, spot[1])) {
+                set(spot[0], floorY, spot[1], b(Blocks.BARREL));
+                if (level.getBlockEntity(cursor.set(spot[0], floorY, spot[1])) instanceof net.minecraft.world.level.block.entity.BarrelBlockEntity barrel) {
+                    List<ItemStack> loot = HiveLoot.rollList(InfestationConfig.END_CITY_LOOT.get(), InfestationConfig.END_CITY_BARREL_ROLLS.get(), rnd);
+                    for (int i = 0; i < loot.size() && i < barrel.getContainerSize(); i++) barrel.setItem(i, loot.get(i));
+                }
+            }
+        }
+
+        /** Chests of End city treasure on free floor spots. */
+        void endChests(int count) {
+            List<int[]> spots = free(0.3, 0.75);
+            for (int i = 0; i < count; i++) {
+                int[] c = pick(spots);
+                if (c == null || !canSet(c[0], floorY, c[1]) || !get(c[0], floorY, c[1]).isAir()) continue;
+                set(c[0], floorY, c[1], b(Blocks.CHEST));
+                net.minecraft.world.RandomizableContainer.setBlockEntityLootTable(level, level.getRandom(), new BlockPos(c[0], floorY, c[1]),
+                        net.minecraft.world.level.storage.loot.BuiltInLootTables.END_CITY_TREASURE);
+            }
+        }
+
+        /** End stone underfoot and chorus plants growing toward the ceiling. */
+        void chorusGarden() {
+            for (int[] col : free(0.15, 0.9)) if (hash(col[0], floorY, col[1], 220) < 0.6) set(col[0], floorY - 1, col[1], b(Blocks.END_STONE));
+            int plants = 2 + rnd.nextInt(3);
+            List<int[]> spots = free(0.25, 0.7);
+            for (int i = 0; i < plants; i++) {
+                int[] c = pick(spots);
+                if (c == null || c[2] < 6 || !canSet(c[0], floorY, c[1])) continue;
+                set(c[0], floorY - 1, c[1], b(Blocks.END_STONE));
+                if (!get(c[0], floorY, c[1]).isAir()) continue;
+                net.minecraft.world.level.block.ChorusFlowerBlock.generatePlant(level, new BlockPos(c[0], floorY, c[1]), level.getRandom(), 3);
+            }
+        }
+
+        /** End rods hanging from the ceiling here and there. */
+        void endDecor() {
+            BlockState rod = Blocks.END_ROD.defaultBlockState().setValue(net.minecraft.world.level.block.EndRodBlock.FACING, Direction.DOWN);
+            for (int[] col : shape.columns) {
+                int top = floorY + col[2] - 1;
+                if (col[2] < 5 || hash(col[0], top, col[1], 230) >= 0.012) continue;
+                if (canSet(col[0], top, col[1]) && get(col[0], top, col[1]).isAir() && sturdy(col[0], top + 1, col[1], Direction.DOWN))
+                    set(col[0], top, col[1], rod);
             }
         }
 
@@ -1149,7 +1275,7 @@ public final class HiveBuilder {
             if (!canSet(x, y, z)) continue;
             BlockState current = get(x, y, z);
             if (current.is(Blocks.COBWEB) || current.is(ModBlocks.HIVE_EGG.get()) || current.is(ModBlocks.RESIN_COCOON.get())) continue;
-            if (current.isAir()) {
+            if (current.isAir() && !(endCity && !openSpace.test(p))) {
                 // Walls and ceilings stay open where a cave, a ravine or the open sky crosses the tunnel. The floor
                 // is always laid, so a cave cannot leave a gap underfoot, except at the mouth of an entrance and
                 // inside the rooms the tunnel joins.
@@ -1170,6 +1296,7 @@ public final class HiveBuilder {
                 boolean ceiling = shape.tube.contains(HiveGeometry.pack(x, y - 1, z));
                 if ((ceiling && h < 0.02) || h < 0.005) set(x, y, z, light);
                 else if (growth > 0 && pick < 0.4) set(x, y, z, overgrownWall(growth, pick / 0.4));
+                else if (endCity && h < 0.3) set(x, y, z, h < 0.15 ? b(Blocks.END_STONE_BRICKS) : h < 0.24 ? b(Blocks.END_STONE) : b(Blocks.PURPUR_BLOCK));
                 else if (tier >= 4 && h < 0.3) set(x, y, z, h < 0.17 ? b(Blocks.NETHER_BRICKS) : b(Blocks.POLISHED_BLACKSTONE_BRICKS));
                 else set(x, y, z, hardened);
             }

@@ -1,311 +1,252 @@
 package com.joyg63tk.jginfest.hive;
 
-import com.joyg63tk.jginfest.InfestationConfig;
+import com.joyg63tk.jginfest.block.HiveWallBlock;
+import com.joyg63tk.jginfest.hive.plan.Box;
+import com.joyg63tk.jginfest.hive.plan.CityPlanner;
+import com.joyg63tk.jginfest.hive.plan.HiveGeometry;
 import com.joyg63tk.jginfest.hive.plan.HivePlan;
+import com.joyg63tk.jginfest.hive.plan.PlannedRoom;
 import com.joyg63tk.jginfest.hive.plan.PlannedTunnel;
+import com.joyg63tk.jginfest.hive.plan.RoomType;
+import com.joyg63tk.jginfest.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.BlockTags;
-import net.minecraft.world.RandomizableContainer;
-import net.minecraft.world.entity.decoration.ItemFrame;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.ChorusFlowerBlock;
 import net.minecraft.world.level.block.EndRodBlock;
-import net.minecraft.world.level.block.LadderBlock;
-import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.storage.loot.BuiltInLootTables;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 
 /**
- * The End city of a tier 5 hive: a floating end stone island over the middle of the fortress ring, high above
- * its towers, with purpur towers on it and a main tower that holds an elytra. A purpur shaft with a ladder
- * climbs to it from the ground inside the walls, so players have to breach the fortress to reach it.
- * <p>
- * The layout is worked out from the hive plan alone; only the island's height is measured in the world, once,
- * by the core (see {@link #measureTop}).
+ * The End city of a tier 5 hive: the hive turned upside down, rising from the ground inside the fortress walls
+ * (see {@link CityPlanner}). Its rooms and tunnels are built like the hive's own, with the same resin and
+ * chitin, but dressed in End blocks instead of Nether ones. Purpur holds it up: beams and posts cradle every
+ * room and run down to the ground, and legs prop up the tunnels. Chitin spikes jut from the roofs, and a tall
+ * spire crowns the summit, where the elytra is kept.
  */
 public final class HiveEndCity {
-    /** Island radius in blocks. The fortress ring is at least 40, so the island always sits inside it. */
-    public static final int RADIUS = 28;
-    public static final int MAIN_HALF = 4, SAT_HALF = 3;
-    /** Blocks between tower floors. */
-    public static final int STOREY = 6;
-    private static final int CHORUS_PLANTS = 10;
+    /** Room for the summit's spire above the highest room. */
+    public static final int CROWN = 30;
+    private static final long SALT = 0x3E9D5C17A04B6F21L;
+    /** Purpur legs reach down at most this far. */
+    private static final int MAX_LEG = 160;
+    /** Spacing of purpur legs under tunnels, in path samples (about 0.4 blocks each). */
+    private static final int LEG_EVERY = 16;
 
-    public final int cx, cz;
-    /** Main tower storeys. */
-    public final int mainStoreys;
-    /** Satellite towers: {x, z, storeys}. */
-    public final List<int[]> satellites = new ArrayList<>();
-    /** Island columns: {x, z, depth below the top}. */
-    public final List<int[]> island = new ArrayList<>();
-    public final int stalkX, stalkZ;
-    public final int maxDepth;
-    private final long seed;
+    private static final BlockState PILLAR = Blocks.PURPUR_PILLAR.defaultBlockState();
+    private static final BlockState PURPUR = Blocks.PURPUR_BLOCK.defaultBlockState();
 
-    public HiveEndCity(HivePlan plan, HivePerimeter perimeter, int spireX, int spireZ, boolean hasSpire) {
-        this.seed = plan.seed ^ 0x3E9D5C17A04B6F21L;
-        Random rnd = new Random(seed);
-        cx = (int) Math.round(perimeter.centerX);
-        cz = (int) Math.round(perimeter.centerZ);
-        mainStoreys = 6 + rnd.nextInt(2);
-        double s1 = rnd.nextDouble() * 6.3, s2 = rnd.nextDouble() * 6.3;
-        int deepest = 0;
-        for (int dx = -RADIUS - 4; dx <= RADIUS + 4; dx++) {
-            for (int dz = -RADIUS - 4; dz <= RADIUS + 4; dz++) {
-                double d = Math.hypot(dx, dz);
-                double a = Math.atan2(dz, dx);
-                double edge = RADIUS + 2.5 * Math.sin(3 * a + s1) + 1.5 * Math.sin(5 * a + s2);
-                if (d > edge) continue;
-                double f = d / edge;
-                int depth = 2 + (int) ((1 - f * f) * RADIUS * 0.55) + (int) (Math.floorMod((dx * 73856093) ^ (dz * 19349663), 3) / 2);
-                deepest = Math.max(deepest, depth);
-                island.add(new int[]{cx + dx, cz + dz, depth});
+    public final HivePlan plan;
+    public final int groundY;
+    public final int radius;
+    @Nullable
+    private Set<Long> open;
+
+    private HiveEndCity(HivePlan plan, int groundY) {
+        this.plan = plan;
+        this.groundY = groundY;
+        this.radius = CityPlanner.radius(plan);
+    }
+
+    /** The city planned for a hive, from the hive's seed, with its middle at x, z. Null if no layout fits. */
+    @Nullable
+    public static HiveEndCity plan(long hiveSeed, int x, int groundY, int z) {
+        HivePlan plan = CityPlanner.plan(hiveSeed ^ SALT, x, groundY, z);
+        return plan == null ? null : new HiveEndCity(plan, groundY);
+    }
+
+    /** {radius, height including the crown} of a hive's city, which don't depend on where it stands. */
+    public static int[] sizeFor(long hiveSeed) {
+        HivePlan plan = CityPlanner.plan(hiveSeed ^ SALT, 0, 0, 0);
+        return plan == null ? new int[]{0, 0} : new int[]{CityPlanner.radius(plan), CityPlanner.height(plan, 0) + CROWN};
+    }
+
+    public int rooms() {
+        return plan.rooms.size();
+    }
+
+    public int tunnels() {
+        return plan.tunnels.size();
+    }
+
+    public Box roomBox(int i) {
+        return plan.rooms.get(i).box;
+    }
+
+    public Box tunnelBox(int i) {
+        return plan.tunnels.get(i).box;
+    }
+
+    public boolean contains(int x, int y, int z) {
+        if (Math.hypot(x - plan.originX, z - plan.originZ) > radius + 4) return false;
+        for (PlannedRoom r : plan.rooms) if (r.box.inflate(3).contains(x, y, z)) return true;
+        for (PlannedTunnel t : plan.tunnels) if (t.box.inflate(2).contains(x, y, z)) return true;
+        return false;
+    }
+
+    /** Every air position inside the city's rooms and tunnels, which tunnel walls must not fill. */
+    private Set<Long> openSpace() {
+        if (open == null) {
+            Set<Long> out = new HashSet<>();
+            for (PlannedRoom r : plan.rooms) out.addAll(HiveGeometry.roomShape(r, 4).interior);
+            for (PlannedTunnel t : plan.tunnels) {
+                PlannedRoom a = plan.rooms.get(t.roomA);
+                PlannedRoom b = t.roomB < 0 ? null : plan.rooms.get(t.roomB);
+                int depthA = HiveGeometry.corridorDepth(a, t.doorA, 4);
+                int depthB = b == null ? 0 : HiveGeometry.corridorDepth(b, t.doorB, 4);
+                out.addAll(HiveGeometry.tunnelShape(t, depthA, depthB).tube);
             }
+            open = out;
         }
-        maxDepth = deepest;
-        int count = 4 + rnd.nextInt(2);
-        double offset = rnd.nextDouble() * 2 * Math.PI;
-        for (int i = 0; i < count; i++) {
-            double a = offset + i * 2 * Math.PI / count + (rnd.nextDouble() - 0.5) * 0.3;
-            int ring = 16 + rnd.nextInt(3);
-            satellites.add(new int[]{cx + (int) Math.round(Math.cos(a) * ring), cz + (int) Math.round(Math.sin(a) * ring), 3 + rnd.nextInt(2)});
-        }
-        // The climb up: a spot on the ground clear of the fortress towers, the spire and the entrance mounds.
-        int bestX = cx + 12, bestZ = cz, best = Integer.MIN_VALUE;
-        for (int ring : new int[]{9, 12, 22, 24}) {
-            for (int k = 0; k < 32; k++) {
-                double a = k * 2 * Math.PI / 32;
-                int x = cx + (int) Math.round(Math.cos(a) * ring), z = cz + (int) Math.round(Math.sin(a) * ring);
-                if (Math.max(Math.abs(x - cx), Math.abs(z - cz)) <= MAIN_HALF + 2) continue;
-                boolean onSatellite = false;
-                for (int[] s : satellites) if (Math.max(Math.abs(x - s[0]), Math.abs(z - s[1])) <= SAT_HALF + 2) onSatellite = true;
-                if (onSatellite) continue;
-                int score = 1000;
-                for (int[] t : perimeter.towers)
-                    score = Math.min(score, Math.max(Math.abs(x - t[0]), Math.abs(z - t[1])) - HivePerimeter.TOWER_REACH);
-                if (hasSpire) score = Math.min(score, Math.max(Math.abs(x - spireX), Math.abs(z - spireZ)) - HiveBuilder.SPIRE_REACH);
-                for (PlannedTunnel t : plan.tunnels)
-                    if (t.entrance) score = Math.min(score, (int) Math.hypot(x - t.doorB.x(), z - t.doorB.z()) - t.moundRadius);
-                if (score > best) {
-                    best = score;
-                    bestX = x;
-                    bestZ = z;
-                }
-            }
-        }
-        stalkX = bestX;
-        stalkZ = bestZ;
+        return open;
     }
 
-    public int mainHeight() {
-        return mainStoreys * STOREY;
+    /** The open-space set is only needed while building. */
+    public void finished() {
+        open = null;
     }
 
-    /** Number of build jobs after the island: paths, satellites, main tower, stalk, chorus. */
-    public int jobs() {
-        return 1 + satellites.size() + 3;
+    private HiveBuilder builder(ServerLevel level, Box box) {
+        Set<Long> space = openSpace();
+        BoundingBox clip = new BoundingBox(box.minX(), Math.max(level.getMinBuildHeight(), box.minY()), box.minZ(),
+                box.maxX(), Math.min(level.getMaxBuildHeight() - 1, box.maxY()), box.maxZ());
+        return HiveBuilder.runtime(level, clip, 4).endCity(space::contains);
     }
 
-    /** True if every chunk under the island is loaded. */
-    public boolean loaded(ServerLevel level) {
-        for (int x = (cx - RADIUS - 4) >> 4; x <= (cx + RADIUS + 4) >> 4; x++)
-            for (int z = (cz - RADIUS - 4) >> 4; z <= (cz + RADIUS + 4) >> 4; z++)
-                if (!level.hasChunk(x, z)) return false;
-        return true;
+    public void buildRoom(ServerLevel level, int i) {
+        PlannedRoom room = plan.rooms.get(i);
+        builder(level, room.box.inflate(3)).buildRoom(room);
+    }
+
+    public void buildTunnel(ServerLevel level, int i) {
+        PlannedTunnel t = plan.tunnels.get(i);
+        PlannedRoom a = plan.rooms.get(t.roomA);
+        PlannedRoom b = t.roomB < 0 ? null : plan.rooms.get(t.roomB);
+        builder(level, t.box.inflate(3)).buildTunnel(t, a, b);
+    }
+
+    // ------------------------------------------------------------------ purpur scaffolding and spikes
+
+    private static void putAir(ServerLevel level, BlockPos.MutableBlockPos p, int x, int y, int z, BlockState state) {
+        if (y < level.getMinBuildHeight() || y >= level.getMaxBuildHeight()) return;
+        p.set(x, y, z);
+        if (!level.getBlockState(p).isAir()) return;
+        level.setBlock(p, state, Block.UPDATE_CLIENTS);
+    }
+
+    /** A purpur leg from y down to the first solid block below. */
+    private static void leg(ServerLevel level, BlockPos.MutableBlockPos p, int x, int y, int z) {
+        for (int i = 0; i < MAX_LEG && y - i > level.getMinBuildHeight(); i++) {
+            p.set(x, y - i, z);
+            BlockState s = level.getBlockState(p);
+            if (!s.isAir() && !s.canBeReplaced()) return;
+            if (!s.getFluidState().isEmpty()) return;
+            level.setBlock(p, PILLAR, Block.UPDATE_CLIENTS);
+        }
     }
 
     /**
-     * The island's top surface: high enough that its underside clears everything under it (fortress towers,
-     * the spire, trees, hills) by a few blocks, and low enough that the main tower fits under the build limit.
+     * Purpur cradles the room: beams under its floor, corner posts from the ground up its sides, and legs
+     * under its middle. Then chitin spikes break through its roof, and the summit gets its spire.
      */
-    public int measureTop(ServerLevel level) {
-        int highest = level.getMinBuildHeight();
-        for (int[] c : island) {
-            if (Math.floorMod(c[0], 2) != 0 || Math.floorMod(c[1], 2) != 0) continue;
-            highest = Math.max(highest, level.getHeight(Heightmap.Types.WORLD_SURFACE, c[0], c[1]) + c[2]);
+    public void dressRoom(ServerLevel level, int i) {
+        PlannedRoom room = plan.rooms.get(i);
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        Box b = room.box;
+        int under = room.floorY - RoomType.SHELL - 1;
+        int x0 = b.minX() + 1, x1 = b.maxX() - 1, z0 = b.minZ() + 1, z1 = b.maxZ() - 1;
+        for (int x = x0; x <= x1; x++) {
+            putAir(level, p, x, under, z0, PURPUR);
+            putAir(level, p, x, under, z1, PURPUR);
+            putAir(level, p, x, under, room.cz, PURPUR);
         }
-        int top = highest + 5;
-        return Math.min(top, level.getMaxBuildHeight() - mainHeight() - 6);
-    }
+        for (int z = z0; z <= z1; z++) {
+            putAir(level, p, x0, under, z, PURPUR);
+            putAir(level, p, x1, under, z, PURPUR);
+            putAir(level, p, room.cx, under, z, PURPUR);
+        }
+        int shoulder = room.floorY + room.innerHeight * 2 / 3;
+        for (int[] c : new int[][]{{x0, z0}, {x0, z1}, {x1, z0}, {x1, z1}}) {
+            leg(level, p, c[0], under - 1, c[1]);
+            for (int y = under; y <= shoulder; y++) putAir(level, p, c[0], y, c[1], PILLAR);
+            putAir(level, p, c[0], shoulder + 1, c[1], Blocks.END_ROD.defaultBlockState());
+        }
+        leg(level, p, room.cx, under - 1, room.cz);
+        leg(level, p, (x0 + room.cx) / 2, under - 1, (z0 + room.cz) / 2);
+        leg(level, p, (x1 + room.cx) / 2, under - 1, (z1 + room.cz) / 2);
 
-    public boolean contains(int x, int y, int z, int top) {
-        if (Math.abs(x - stalkX) <= 1 && Math.abs(z - stalkZ) <= 1 && y <= top) return true;
-        return Math.hypot(x - cx, z - cz) <= RADIUS + 5 && y >= top - maxDepth - 1 && y <= top + mainHeight() + 4;
-    }
-
-    // ------------------------------------------------------------------ building
-
-    private static void set(ServerLevel level, int x, int y, int z, BlockState state) {
-        if (y < level.getMinBuildHeight() || y >= level.getMaxBuildHeight()) return;
-        level.setBlock(new BlockPos(x, y, z), state, Block.UPDATE_CLIENTS);
-    }
-
-    public void buildIslandColumn(ServerLevel level, int[] c, int top) {
-        BlockState stone = Blocks.END_STONE.defaultBlockState();
-        for (int y = top - c[2] + 1; y <= top; y++) set(level, c[0], y, c[1], stone);
-    }
-
-    /** End stone brick walks from every satellite tower to the main tower. */
-    public void buildPaths(ServerLevel level, int top) {
-        BlockState brick = Blocks.END_STONE_BRICKS.defaultBlockState();
-        for (int[] s : satellites) {
-            int steps = (int) Math.ceil(Math.hypot(s[0] - cx, s[1] - cz)) * 2;
-            for (int i = 0; i <= steps; i++) {
-                double t = i / (double) steps;
-                int x = (int) Math.round(cx + (s[0] - cx) * t), z = (int) Math.round(cz + (s[1] - cz) * t);
-                for (int dx = -1; dx <= 1; dx++)
-                    for (int dz = -1; dz <= 1; dz++)
-                        if (level.getBlockState(new BlockPos(x + dx, top, z + dz)).is(Blocks.END_STONE)) set(level, x + dx, top, z + dz, brick);
-            }
+        Random rnd = new Random(room.seed ^ 0x51AB7E0F3C2D9A41L);
+        if (room.id == 0) crown(level, p, room.cx, room.floorY + room.innerHeight + RoomType.SHELL, room.cz, 18 + rnd.nextInt(9), rnd);
+        List<int[]> columns = HiveGeometry.roomShape(room, 4).columns;
+        int spikes = 2 + rnd.nextInt(4);
+        for (int k = 0; k < spikes && !columns.isEmpty(); k++) {
+            int[] col = columns.get(rnd.nextInt(columns.size()));
+            if (col[3] > 700) continue;
+            spike(level, p, col[0], room.floorY + col[2] + RoomType.SHELL, col[1], 4 + rnd.nextInt(8), rnd);
         }
     }
 
-    public void buildSatellite(ServerLevel level, int index, int top) {
-        int[] s = satellites.get(index);
-        Random rnd = new Random(seed + index * 31L);
-        tower(level, s[0], s[1], top, SAT_HALF, s[2], rnd);
-        int roomFloor = top + (s[2] - 1) * STOREY;
-        chest(level, new BlockPos(s[0] + SAT_HALF - 1, roomFloor + 1, s[1] + SAT_HALF - 1), rnd);
-    }
-
-    public void buildMain(ServerLevel level, int top) {
-        Random rnd = new Random(seed + 977L);
-        tower(level, cx, cz, top, MAIN_HALF, mainStoreys, rnd);
-        int f = top + (mainStoreys - 1) * STOREY;
-        chest(level, new BlockPos(cx - 3, f + 1, cz + 3), rnd);
-        chest(level, new BlockPos(cx + 3, f + 1, cz + 3), rnd);
-        set(level, cx - 3, f + 1, cz + 1, Blocks.PURPUR_PILLAR.defaultBlockState());
-        set(level, cx - 3, f + 2, cz + 1, Blocks.DRAGON_HEAD.defaultBlockState());
-        BlockPos barrelPos = new BlockPos(cx - 3, f + 1, cz - 1);
-        set(level, barrelPos.getX(), barrelPos.getY(), barrelPos.getZ(), Blocks.BARREL.defaultBlockState());
-        if (level.getBlockEntity(barrelPos) instanceof BarrelBlockEntity barrel) {
-            List<ItemStack> loot = HiveLoot.rollList(InfestationConfig.END_CITY_LOOT.get(), InfestationConfig.END_CITY_BARREL_ROLLS.get(), rnd);
-            for (int i = 0; i < loot.size() && i < barrel.getContainerSize(); i++) barrel.setItem(i, loot.get(i));
+    /** Legs under a tunnel, every few blocks along it, wherever it hangs in the air. */
+    public void dressTunnel(ServerLevel level, int i) {
+        PlannedTunnel t = plan.tunnels.get(i);
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        List<double[]> path = HiveGeometry.mainPath(t);
+        for (int k = LEG_EVERY / 2; k < path.size(); k += LEG_EVERY) {
+            double[] pt = path.get(k);
+            int x = (int) Math.floor(pt[0]), y = (int) Math.round(pt[1]) - 2, z = (int) Math.floor(pt[2]);
+            p.set(x, y, z);
+            if (!level.getBlockState(p).isAir()) continue;
+            leg(level, p, x, y, z);
         }
-        // The prize: an elytra on the east wall of the top room, as in a vanilla End ship.
-        ItemFrame frame = new ItemFrame(level, new BlockPos(cx + MAIN_HALF - 1, f + 2, cz), Direction.WEST);
-        frame.setItem(new ItemStack(Items.ELYTRA), false);
-        level.addFreshEntity(frame);
     }
 
-    /** The shaft up from the ground inside the walls, with a ladder, coming out on the island's top. */
-    public void buildStalk(ServerLevel level, int top) {
-        // Measured from under the island: from above, the island itself would read as the ground.
-        int ground = groundY(level, stalkX, stalkZ, top - maxDepth - 2);
-        BlockState wall = Blocks.PURPUR_BLOCK.defaultBlockState();
-        BlockState pillar = Blocks.PURPUR_PILLAR.defaultBlockState();
-        BlockState ladder = Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.SOUTH);
-        for (int dx = -1; dx <= 1; dx++)
-            for (int dz = -1; dz <= 1; dz++)
-                set(level, stalkX + dx, ground, stalkZ + dz, Blocks.END_STONE_BRICKS.defaultBlockState());
-        for (int y = ground + 1; y <= top; y++) {
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    if (dx == 0 && dz == 0) set(level, stalkX, y, stalkZ, ladder);
-                    else if (dx != 0 && dz != 0) set(level, stalkX + dx, y, stalkZ + dz, pillar);
-                    else if (dx == 0 && dz == 1 && y <= ground + 2) set(level, stalkX, y, stalkZ + 1, Blocks.AIR.defaultBlockState());
-                    else set(level, stalkX + dx, y, stalkZ + dz, wall);
+    private static BlockState chitin() {
+        return HiveWallBlock.withTier(ModBlocks.CHITIN_PLATING.get().defaultBlockState(), 4);
+    }
+
+    /** A jagged spike: a chitin core leaning a little as it rises, purpur bands, a thick base. */
+    private static void spike(ServerLevel level, BlockPos.MutableBlockPos p, int x, int y, int z, int height, Random rnd) {
+        BlockState chitin = chitin();
+        double lx = (rnd.nextDouble() - 0.5) * 0.5, lz = (rnd.nextDouble() - 0.5) * 0.5;
+        for (int h = 0; h < height; h++) {
+            int cx = x + (int) Math.round(lx * h), cz = z + (int) Math.round(lz * h);
+            putAir(level, p, cx, y + h, cz, h % 4 == 2 ? PURPUR : chitin);
+            if (h < height / 3)
+                for (Direction d : Direction.Plane.HORIZONTAL) putAir(level, p, cx + d.getStepX(), y + h, cz + d.getStepZ(), chitin);
+        }
+    }
+
+    /** The summit's spire: wide at the base, narrowing in jagged steps, ribbed with purpur, an end rod on top. */
+    private static void crown(ServerLevel level, BlockPos.MutableBlockPos p, int x, int y, int z, int height, Random rnd) {
+        BlockState chitin = chitin();
+        double phase = rnd.nextDouble() * Math.PI * 2;
+        for (int h = 0; h < height; h++) {
+            double frac = h / (double) height;
+            double r = Math.max(0.6, 3.2 * Math.pow(1 - frac, 0.8) + 0.6 * Math.sin(h * 1.3 + phase));
+            int ri = (int) Math.ceil(r);
+            for (int dx = -ri; dx <= ri; dx++) {
+                for (int dz = -ri; dz <= ri; dz++) {
+                    double d = Math.sqrt(dx * dx + dz * dz);
+                    if (d > r) continue;
+                    putAir(level, p, x + dx, y + h, z + dz, h % 5 == 3 && d > r - 1.2 ? PURPUR : chitin);
                 }
             }
         }
-        set(level, stalkX - 1, top + 1, stalkZ - 1, Blocks.END_ROD.defaultBlockState());
-        set(level, stalkX + 1, top + 1, stalkZ - 1, Blocks.END_ROD.defaultBlockState());
-    }
-
-    public void buildChorus(ServerLevel level, int top) {
-        Random rnd = new Random(seed + 4242L);
-        int placed = 0;
-        for (int attempt = 0; attempt < 80 && placed < CHORUS_PLANTS; attempt++) {
-            int[] c = island.get(rnd.nextInt(island.size()));
-            if (Math.max(Math.abs(c[0] - cx), Math.abs(c[1] - cz)) <= MAIN_HALF + 4) continue;
-            if (Math.max(Math.abs(c[0] - stalkX), Math.abs(c[1] - stalkZ)) <= 4) continue;
-            boolean near = false;
-            for (int[] s : satellites) if (Math.max(Math.abs(c[0] - s[0]), Math.abs(c[1] - s[1])) <= SAT_HALF + 4) near = true;
-            if (near) continue;
-            BlockPos ground = new BlockPos(c[0], top, c[1]);
-            if (!level.getBlockState(ground).is(Blocks.END_STONE) || !level.isEmptyBlock(ground.above())) continue;
-            ChorusFlowerBlock.generatePlant(level, ground.above(), level.getRandom(), 8);
-            placed++;
-        }
-    }
-
-    private void tower(ServerLevel level, int x, int z, int base, int half, int storeys, Random rnd) {
-        int height = storeys * STOREY;
-        BlockState wall = Blocks.PURPUR_BLOCK.defaultBlockState();
-        BlockState pillar = Blocks.PURPUR_PILLAR.defaultBlockState();
-        BlockState glass = Blocks.MAGENTA_STAINED_GLASS.defaultBlockState();
-        BlockState air = Blocks.AIR.defaultBlockState();
-        BlockState ladder = Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.SOUTH);
-        int ladderZ = z - half + 1;
-        // A footing under the walls, so the tower doesn't overhang where the island thins out.
-        for (int dx = -half; dx <= half; dx++)
-            for (int dz = -half; dz <= half; dz++)
-                for (int y = base - 3; y < base; y++) set(level, x + dx, y, z + dz, Blocks.END_STONE_BRICKS.defaultBlockState());
-        for (int y = base; y <= base + height; y++) {
-            int rel = y - base;
-            boolean floor = rel % STOREY == 0;
-            for (int dx = -half; dx <= half; dx++) {
-                for (int dz = -half; dz <= half; dz++) {
-                    boolean edgeX = Math.abs(dx) == half, edgeZ = Math.abs(dz) == half;
-                    BlockState state;
-                    if (edgeX && edgeZ) state = pillar;
-                    else if (edgeX || edgeZ) {
-                        boolean door = dz == half && dx == 0 && (rel == 1 || rel == 2);
-                        boolean window = !floor && rel % STOREY == 3 && (dx == 0 || dz == 0);
-                        state = door ? air : window ? glass : wall;
-                    } else if (dx == 0 && z + dz == ladderZ && rel > 0) state = ladder;
-                    else state = floor ? wall : air;
-                    set(level, x + dx, y, z + dz, state);
-                }
+        for (int k = 0; k < 4; k++) {
+            double a = phase + k * Math.PI / 2;
+            int base = y + height / 3 + k * 2;
+            for (int step = 1; step <= 5; step++) {
+                double out = 2.5 + step * 0.8;
+                putAir(level, p, x + (int) Math.round(Math.cos(a) * out), base + step, z + (int) Math.round(Math.sin(a) * out), chitin);
             }
         }
-        // Lights, and a crenellated top with end rods on the corners.
-        for (int s = 0; s < storeys; s++) {
-            BlockState rod = Blocks.END_ROD.defaultBlockState().setValue(EndRodBlock.FACING, Direction.DOWN);
-            set(level, x - half + 1, base + s * STOREY + STOREY - 1, z + half - 1, rod);
-        }
-        int roof = base + height;
-        for (int dx = -half; dx <= half; dx++) {
-            for (int dz = -half; dz <= half; dz++) {
-                if (Math.abs(dx) != half && Math.abs(dz) != half) continue;
-                if (Math.floorMod(dx + dz, 2) == 0) set(level, x + dx, roof + 1, z + dz, wall);
-            }
-        }
-        for (int sx = -1; sx <= 1; sx += 2)
-            for (int sz = -1; sz <= 1; sz += 2)
-                set(level, x + sx * half, roof + 2, z + sz * half, Blocks.END_ROD.defaultBlockState());
-    }
-
-    private static void chest(ServerLevel level, BlockPos pos, Random rnd) {
-        level.setBlock(pos, Blocks.CHEST.defaultBlockState(), Block.UPDATE_CLIENTS);
-        RandomizableContainer.setBlockEntityLootTable(level, level.getRandom(), pos, BuiltInLootTables.END_CITY_TREASURE);
-    }
-
-    /** The top solid ground block at or below {@code below}, looking past trees and plants. */
-    private static int groundY(ServerLevel level, int x, int z, int below) {
-        int start = Math.min(below, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1);
-        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(x, start, z);
-        while (p.getY() > level.getMinBuildHeight()) {
-            BlockState s = level.getBlockState(p);
-            if (s.is(BlockTags.LOGS) || s.is(BlockTags.LEAVES) || !s.blocksMotion()) p.move(0, -1, 0);
-            else break;
-        }
-        return p.getY();
-    }
-
-    @Nullable
-    public static HiveEndCity of(@Nullable HivePlan plan, @Nullable HivePerimeter perimeter, int spireX, int spireZ, boolean hasSpire) {
-        return plan == null || perimeter == null ? null : new HiveEndCity(plan, perimeter, spireX, spireZ, hasSpire);
+        putAir(level, p, x, y + height, z, Blocks.END_ROD.defaultBlockState().setValue(EndRodBlock.FACING, Direction.UP));
     }
 }

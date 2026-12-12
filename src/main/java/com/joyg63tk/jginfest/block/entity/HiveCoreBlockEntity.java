@@ -28,6 +28,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -86,11 +87,15 @@ public class HiveCoreBlockEntity extends BlockEntity {
     private HivePerimeter perimeter;
     /** Tier 5: the hive has risen past the fortress and raises an End city. Its parts stay those of tier 4. */
     private boolean endCity;
-    /** End city progress: island top height (MIN_VALUE until measured), next job, next island column. */
-    private int cityTop = Integer.MIN_VALUE;
-    private int cityJob;
-    private int cityCursor;
+    /** Where the End city stands: its middle and ground level, MIN_VALUE until chosen and measured. */
+    private int cityX = Integer.MIN_VALUE, cityZ = Integer.MIN_VALUE, cityGround = Integer.MIN_VALUE;
+    /** End city progress: the phase (CITY_* below) and the next part in it. */
+    private int cityPhase;
+    private int cityIndex;
     private boolean cityDone;
+    /** {radius, height} of the city, worked out from the plan seed. Not saved. */
+    @Nullable
+    private int[] citySize;
     @Nullable
     private HiveEndCity city;
     /** The tier the queen chamber was last built at, so growth enlarges it instead of rebuilding it. 0 = not built. */
@@ -135,9 +140,9 @@ public class HiveCoreBlockEntity extends BlockEntity {
         this.endCity = tier >= 5;
         this.tier = Math.min(4, tier);
         this.city = null;
-        this.cityTop = Integer.MIN_VALUE;
-        this.cityJob = 0;
-        this.cityCursor = 0;
+        this.cityX = this.cityZ = this.cityGround = Integer.MIN_VALUE;
+        this.cityPhase = 0;
+        this.cityIndex = 0;
         this.cityDone = false;
         this.queue.clear();
         this.queue.addAll(pending);
@@ -178,8 +183,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
         if (!endCity) return "";
         if (cityDone) return "End city built";
         if (!perimeterComplete) return "End city waits for the fortress wall";
-        HiveEndCity c = city();
-        return c == null ? "End city has no plan" : "End city building, step " + cityJob + " of " + (c.jobs() + 2);
+        return "End city building, " + CITY_PHASES[Math.min(cityPhase, CITY_PHASES.length - 1)] + " " + cityIndex;
     }
 
     public int queued() {
@@ -456,6 +460,13 @@ public class HiveCoreBlockEntity extends BlockEntity {
         if (missed) return built > 0;
         if (towersDone < p.towers.size()) {
             int[] t = p.towers.get(towersDone);
+            // A tier 5 hive's End city stands here: no tower where it goes.
+            if (endCity && cityX == Integer.MIN_VALUE) chooseCityCentre();
+            if (underCity(t)) {
+                towersDone++;
+                setChanged();
+                return true;
+            }
             for (int cx = (t[0] - 8) >> 4; cx <= (t[0] + 8) >> 4; cx++)
                 for (int cz = (t[1] - 8) >> 4; cz <= (t[1] + 8) >> 4; cz++)
                     if (!level.hasChunk(cx, cz)) return built > 0;
@@ -601,52 +612,150 @@ public class HiveCoreBlockEntity extends BlockEntity {
         return true;
     }
 
+    private static final int CITY_DEMOLISH = 0, CITY_ROOMS = 1, CITY_TUNNELS = 2, CITY_DRESS_ROOMS = 3, CITY_DRESS_TUNNELS = 4;
+    private static final String[] CITY_PHASES = {"clearing towers", "room", "tunnel", "scaffolding room", "scaffolding tunnel"};
+
+    private int[] citySize() {
+        if (citySize == null) {
+            HivePlan plan = plan();
+            citySize = plan == null ? new int[]{0, 0} : HiveEndCity.sizeFor(plan.seed);
+        }
+        return citySize;
+    }
+
+    /**
+     * Picks the city's middle inside the fortress ring: as near the ring's middle as it can be while keeping
+     * clear of the hive's spire and its entrance mounds, and inside the wall.
+     */
+    private void chooseCityCentre() {
+        HivePlan plan = plan();
+        HivePerimeter p = perimeter();
+        if (plan == null || p == null) return;
+        int r = citySize()[0];
+        boolean hasSpire = spireRoom >= 0 && spireRoom < plan.rooms.size();
+        PlannedRoom sr = hasSpire ? plan.rooms.get(spireRoom) : null;
+        int bestX = (int) Math.round(p.centerX), bestZ = (int) Math.round(p.centerZ);
+        double bestClear = Double.NEGATIVE_INFINITY;
+        search:
+        for (int ring = 0; ring <= p.radius; ring += 4) {
+            int steps = Math.max(1, ring / 2);
+            for (int k = 0; k < steps; k++) {
+                double a = k * 2 * Math.PI / steps;
+                int x = (int) Math.round(p.centerX + Math.cos(a) * ring), z = (int) Math.round(p.centerZ + Math.sin(a) * ring);
+                double clear = p.radius - 8 - (ring + r);
+                if (sr != null) clear = Math.min(clear, Math.hypot(x - sr.cx, z - sr.cz) - r - HiveBuilder.SPIRE_REACH - 4);
+                for (PlannedTunnel t : plan.tunnels)
+                    if (t.entrance) clear = Math.min(clear, Math.hypot(x - t.doorB.x(), z - t.doorB.z()) - r - t.moundRadius - 4);
+                if (clear > bestClear) {
+                    bestClear = clear;
+                    bestX = x;
+                    bestZ = z;
+                }
+                if (clear >= 0) break search;
+            }
+        }
+        cityX = bestX;
+        cityZ = bestZ;
+        setChanged();
+    }
+
+    /** True if a fortress tower stands where the End city goes. */
+    private boolean underCity(int[] tower) {
+        if (!endCity || cityX == Integer.MIN_VALUE) return false;
+        return Math.hypot(tower[0] - cityX, tower[1] - cityZ) < citySize()[0] + HivePerimeter.TOWER_REACH + 3;
+    }
+
     @Nullable
     private HiveEndCity city() {
-        if (city == null) {
+        if (city == null && cityGround != Integer.MIN_VALUE) {
             HivePlan plan = plan();
-            boolean hasSpire = plan != null && spireRoom >= 0 && spireRoom < plan.rooms.size();
-            PlannedRoom sr = hasSpire ? plan.rooms.get(spireRoom) : null;
-            city = HiveEndCity.of(plan, perimeter(), sr == null ? 0 : sr.cx, sr == null ? 0 : sr.cz, hasSpire);
+            if (plan != null) city = HiveEndCity.plan(plan.seed, cityX, cityGround, cityZ);
         }
         return city;
     }
 
-    /** End city island columns placed per step. */
-    private static final int CITY_COLUMNS_PER_STEP = 160;
-
     /**
-     * Raises the End city a piece at a time: the island height is measured once, then the island goes up in
-     * batches of columns, then the walks, the towers one by one, the climb shaft and the chorus. It waits
-     * while any chunk under the island is unloaded.
+     * Raises the End city a part at a time: fortress towers standing in its way come down, then its rooms go
+     * up, then the tunnels between them, then the purpur scaffolding and spikes. It waits while a part's chunks
+     * are unloaded.
      */
     private boolean buildCityStep(ServerLevel level) {
+        if (cityX == Integer.MIN_VALUE) {
+            chooseCityCentre();
+            if (cityX == Integer.MIN_VALUE) {
+                cityDone = true;
+                return false;
+            }
+            return true;
+        }
+        if (cityGround == Integer.MIN_VALUE) {
+            if (!level.hasChunk(cityX >> 4, cityZ >> 4)) return false;
+            int ground = naturalGroundY(level, cityX, cityZ);
+            cityGround = Math.min(ground, level.getMaxBuildHeight() - 2 - citySize()[1]);
+            city = null;
+            setChanged();
+            return true;
+        }
         HiveEndCity c = city();
-        if (c == null) {
+        HivePerimeter p = perimeter();
+        if (c == null || p == null) {
             cityDone = true;
             setChanged();
             return false;
         }
-        if (!c.loaded(level)) return false;
-        if (cityTop == Integer.MIN_VALUE) {
-            cityTop = c.measureTop(level);
-            setChanged();
-            return true;
+        switch (cityPhase) {
+            case CITY_DEMOLISH -> {
+                while (cityIndex < p.towers.size() && !underCity(p.towers.get(cityIndex))) cityIndex++;
+                if (cityIndex >= p.towers.size()) return nextCityPhase();
+                int[] t = p.towers.get(cityIndex);
+                int reach = HivePerimeter.TOWER_REACH;
+                for (int cx = (t[0] - reach) >> 4; cx <= (t[0] + reach) >> 4; cx++)
+                    for (int cz = (t[1] - reach) >> 4; cz <= (t[1] + reach) >> 4; cz++)
+                        if (!level.hasChunk(cx, cz)) return false;
+                int ground = naturalGroundY(level, t[0], t[1]);
+                BlockPos.MutableBlockPos q = new BlockPos.MutableBlockPos();
+                for (int x = t[0] - reach; x <= t[0] + reach; x++)
+                    for (int z = t[1] - reach; z <= t[1] + reach; z++)
+                        for (int y = ground + 1; y <= ground + t[2] + 6; y++) {
+                            q.set(x, y, z);
+                            if (level.getBlockState(q).is(ModTags.HIVE_BLOCKS)) level.setBlock(q, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                        }
+                cityIndex++;
+            }
+            case CITY_ROOMS -> {
+                if (cityIndex >= c.rooms()) return nextCityPhase();
+                if (!loaded(level, c.roomBox(cityIndex))) return false;
+                c.buildRoom(level, cityIndex++);
+            }
+            case CITY_TUNNELS -> {
+                if (cityIndex >= c.tunnels()) return nextCityPhase();
+                if (!loaded(level, c.tunnelBox(cityIndex))) return false;
+                c.buildTunnel(level, cityIndex++);
+            }
+            case CITY_DRESS_ROOMS -> {
+                if (cityIndex >= c.rooms()) return nextCityPhase();
+                if (!loaded(level, c.roomBox(cityIndex))) return false;
+                c.dressRoom(level, cityIndex++);
+            }
+            case CITY_DRESS_TUNNELS -> {
+                if (cityIndex >= c.tunnels()) {
+                    cityDone = true;
+                    c.finished();
+                    setChanged();
+                    return true;
+                }
+                if (!loaded(level, c.tunnelBox(cityIndex))) return false;
+                c.dressTunnel(level, cityIndex++);
+            }
+            default -> cityDone = true;
         }
-        if (cityCursor < c.island.size()) {
-            int end = Math.min(c.island.size(), cityCursor + CITY_COLUMNS_PER_STEP);
-            for (; cityCursor < end; cityCursor++) c.buildIslandColumn(level, c.island.get(cityCursor), cityTop);
-            setChanged();
-            return true;
-        }
-        int sats = c.satellites.size();
-        if (cityJob == 0) c.buildPaths(level, cityTop);
-        else if (cityJob <= sats) c.buildSatellite(level, cityJob - 1, cityTop);
-        else if (cityJob == sats + 1) c.buildMain(level, cityTop);
-        else if (cityJob == sats + 2) c.buildStalk(level, cityTop);
-        else if (cityJob == sats + 3) c.buildChorus(level, cityTop);
-        cityJob++;
-        if (cityJob >= c.jobs()) cityDone = true;
+        setChanged();
+        return true;
+    }
+
+    private boolean nextCityPhase() {
+        cityPhase++;
+        cityIndex = 0;
         setChanged();
         return true;
     }
@@ -773,9 +882,9 @@ public class HiveCoreBlockEntity extends BlockEntity {
             if (p != null && (p.inWallBand(pos.getX(), pos.getZ()) || p.onTower(pos.getX(), pos.getZ()))
                     && pos.getY() > plan.coreRoom().floorY) return true;
         }
-        if (endCity && cityTop != Integer.MIN_VALUE) {
+        if (endCity && cityGround != Integer.MIN_VALUE) {
             HiveEndCity c = city();
-            if (c != null && c.contains(pos.getX(), pos.getY(), pos.getZ(), cityTop)) return true;
+            if (c != null && c.contains(pos.getX(), pos.getY(), pos.getZ())) return true;
         }
         if (spireTop != null && spireRoom >= 0 && spireRoom < plan.rooms.size()) {
             PlannedRoom room = plan.rooms.get(spireRoom);
@@ -832,9 +941,13 @@ public class HiveCoreBlockEntity extends BlockEntity {
         tag.putInt("TowersDone", towersDone);
         tag.putBoolean("PerimeterComplete", perimeterComplete);
         tag.putBoolean("EndCity", endCity);
-        if (cityTop != Integer.MIN_VALUE) tag.putInt("CityTop", cityTop);
-        tag.putInt("CityJob", cityJob);
-        tag.putInt("CityCursor", cityCursor);
+        if (cityX != Integer.MIN_VALUE) {
+            tag.putInt("CityX", cityX);
+            tag.putInt("CityZ", cityZ);
+        }
+        if (cityGround != Integer.MIN_VALUE) tag.putInt("CityGround", cityGround);
+        tag.putInt("CityPhase", cityPhase);
+        tag.putInt("CityIndex", cityIndex);
         tag.putBoolean("CityDone", cityDone);
         tag.putInt("QueenTier", queenTier);
         tag.putInt("RepairCursor", repairCursor);
@@ -865,11 +978,14 @@ public class HiveCoreBlockEntity extends BlockEntity {
         perimeterComplete = tag.getBoolean("PerimeterComplete");
         perimeter = null;
         endCity = tag.getBoolean("EndCity");
-        cityTop = tag.contains("CityTop") ? tag.getInt("CityTop") : Integer.MIN_VALUE;
-        cityJob = tag.getInt("CityJob");
-        cityCursor = tag.getInt("CityCursor");
+        cityX = tag.contains("CityX") ? tag.getInt("CityX") : Integer.MIN_VALUE;
+        cityZ = tag.contains("CityZ") ? tag.getInt("CityZ") : Integer.MIN_VALUE;
+        cityGround = tag.contains("CityGround") ? tag.getInt("CityGround") : Integer.MIN_VALUE;
+        cityPhase = tag.getInt("CityPhase");
+        cityIndex = tag.getInt("CityIndex");
         cityDone = tag.getBoolean("CityDone");
         city = null;
+        citySize = null;
         // Hives saved before queenTier existed: their queen chamber stands at the current tier unless queued.
         queenTier = tag.contains("QueenTier") ? tag.getInt("QueenTier") : (queue.contains(0) ? 0 : tier);
         repairCursor = tag.getInt("RepairCursor");
