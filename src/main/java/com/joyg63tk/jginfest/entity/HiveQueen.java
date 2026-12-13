@@ -1,5 +1,6 @@
 package com.joyg63tk.jginfest.entity;
 
+import com.joyg63tk.jginfest.InfestationConfig;
 import com.joyg63tk.jginfest.block.entity.HiveCoreBlockEntity;
 import com.joyg63tk.jginfest.registry.ModTags;
 import net.minecraft.core.BlockPos;
@@ -11,9 +12,12 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.BossEvent;
+import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -28,6 +32,7 @@ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -59,10 +64,8 @@ public class HiveQueen extends Monster implements GeoEntity {
     private static final RawAnimation SWIPE = RawAnimation.begin().thenPlay("animation.hive_queen.claw_swipe");
     private static final RawAnimation SPIT = RawAnimation.begin().thenPlay("animation.hive_queen.acid_spit");
 
-    /** Health at hive tier 1, and the extra health each further tier adds. */
-    public static final double BASE_HEALTH = 160, HEALTH_PER_TIER = 80;
-    /** Attack damage at hive tier 1, and the extra each further tier adds. */
-    public static final double BASE_DAMAGE = 8, DAMAGE_PER_TIER = 2;
+    /** Defaults for the attribute table; the real values come from the [queen] config, see {@link #applyStats}. */
+    private static final double BASE_HEALTH = 160, BASE_DAMAGE = 8;
     /** Players closer than this see her health bar. */
     private static final double BOSS_BAR_RANGE = 28;
 
@@ -116,14 +119,36 @@ public class HiveQueen extends Monster implements GeoEntity {
     /** Sets her strength for the hive's tier, keeping the share of health she has left. */
     public void setHiveTier(int tier) {
         hiveTier = Mth.clamp(tier, 1, 5);
+        applyStats();
+    }
+
+    /** Applies the [queen] config for her hive tier: health, armor, damage and speed. */
+    private void applyStats() {
+        int extra = hiveTier - 1;
         AttributeInstance health = getAttribute(Attributes.MAX_HEALTH);
         if (health != null) {
-            float share = getHealth() / getMaxHealth();
-            health.setBaseValue(BASE_HEALTH + HEALTH_PER_TIER * (hiveTier - 1));
+            float share = getMaxHealth() > 0 ? getHealth() / getMaxHealth() : 1f;
+            health.setBaseValue(InfestationConfig.QUEEN_BASE_HEALTH.get() + InfestationConfig.QUEEN_HEALTH_PER_TIER.get() * extra);
             setHealth(Math.max(1f, share * getMaxHealth()));
         }
-        AttributeInstance damage = getAttribute(Attributes.ATTACK_DAMAGE);
-        if (damage != null) damage.setBaseValue(BASE_DAMAGE + DAMAGE_PER_TIER * (hiveTier - 1));
+        setBase(Attributes.ATTACK_DAMAGE, InfestationConfig.QUEEN_BASE_DAMAGE.get() + InfestationConfig.QUEEN_DAMAGE_PER_TIER.get() * extra);
+        setBase(Attributes.ARMOR, InfestationConfig.QUEEN_ARMOR.get());
+        setBase(Attributes.ARMOR_TOUGHNESS, InfestationConfig.QUEEN_ARMOR_TOUGHNESS.get());
+        setBase(Attributes.MOVEMENT_SPEED, InfestationConfig.QUEEN_SPEED.get());
+    }
+
+    private void setBase(net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute, double value) {
+        AttributeInstance instance = getAttribute(attribute);
+        if (instance != null) instance.setBaseValue(value);
+    }
+
+    @Override
+    public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty, MobSpawnType spawnType,
+                                        @Nullable SpawnGroupData spawnData) {
+        SpawnGroupData data = super.finalizeSpawn(level, difficulty, spawnType, spawnData);
+        applyStats();
+        setHealth(getMaxHealth());
+        return data;
     }
 
     @Override
@@ -257,11 +282,18 @@ public class HiveQueen extends Monster implements GeoEntity {
             switch (a) {
                 case BITE -> {
                     playSound(SoundEvents.EVOKER_FANGS_ATTACK, 1.2f, 0.6f);
-                    if (t != null && t.isAlive() && edgeDistance(t) <= MELEE_REACH + 0.8 && inFront(t, 60)) doHurtTarget(t);
+                    if (t != null && t.isAlive() && edgeDistance(t) <= MELEE_REACH + 0.8 && inFront(t, 60)) {
+                        float damage = (float) (getAttributeValue(Attributes.ATTACK_DAMAGE) * InfestationConfig.QUEEN_BITE_MULTIPLIER.get());
+                        if (t.hurt(damageSources().mobAttack(HiveQueen.this), damage)) {
+                            double yaw = Math.toRadians(yBodyRot);
+                            t.knockback(0.6, Math.sin(yaw), -Math.cos(yaw));
+                            setLastHurtMob(t);
+                        }
+                    }
                 }
                 case SWIPE -> {
                     playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.5f, 0.5f);
-                    float damage = (float) getAttributeValue(Attributes.ATTACK_DAMAGE) * 0.8f;
+                    float damage = (float) (getAttributeValue(Attributes.ATTACK_DAMAGE) * InfestationConfig.QUEEN_SWIPE_MULTIPLIER.get());
                     double yaw = Math.toRadians(yBodyRot);
                     for (LivingEntity e : swipeTargets()) {
                         if (e.hurt(damageSources().mobAttack(HiveQueen.this), damage)) {
@@ -410,7 +442,8 @@ public class HiveQueen extends Monster implements GeoEntity {
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         hiveCore = tag.contains("HiveCore") ? BlockPos.of(tag.getLong("HiveCore")) : null;
-        hiveTier = Math.max(1, tag.getInt("HiveTier"));
+        hiveTier = Mth.clamp(tag.getInt("HiveTier"), 1, 5);
+        applyStats();
         if (tag.contains("Home")) restrictTo(BlockPos.of(tag.getLong("Home")), tag.getInt("HomeRadius"));
         if (hasCustomName()) bossEvent.setName(getDisplayName());
     }

@@ -1,5 +1,6 @@
 package com.joyg63tk.jginfest.entity;
 
+import com.joyg63tk.jginfest.InfestationConfig;
 import com.joyg63tk.jginfest.registry.ModEntities;
 import com.joyg63tk.jginfest.registry.ModTags;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -26,7 +27,6 @@ import org.joml.Vector3f;
  * It has no model: it is drawn with particles, so it glows the same green as her egg sack.
  */
 public class AcidSpit extends Projectile {
-    public static final float DAMAGE = 6f;
     private static final DustParticleOptions ACID = new DustParticleOptions(new Vector3f(0.65f, 1.0f, 0.2f), 1.6f);
 
     public AcidSpit(EntityType<? extends AcidSpit> type, Level level) {
@@ -78,8 +78,10 @@ public class AcidSpit extends Projectile {
         Entity owner = getOwner();
         Entity target = result.getEntity();
         LivingEntity shooter = owner instanceof LivingEntity living ? living : null;
-        if (target.hurt(damageSources().spit(this, shooter), DAMAGE) && target instanceof LivingEntity living) {
-            living.addEffect(new MobEffectInstance(MobEffects.POISON, 100, 1), owner);
+        float damage = InfestationConfig.QUEEN_SPIT_DAMAGE.get().floatValue();
+        int poisonTicks = InfestationConfig.QUEEN_SPIT_POISON_SECONDS.get() * 20;
+        if (target.hurt(damageSources().spit(this, shooter), damage) && target instanceof LivingEntity living && poisonTicks > 0) {
+            living.addEffect(new MobEffectInstance(MobEffects.POISON, poisonTicks, InfestationConfig.QUEEN_SPIT_POISON_LEVEL.get() - 1), owner);
         }
     }
 
