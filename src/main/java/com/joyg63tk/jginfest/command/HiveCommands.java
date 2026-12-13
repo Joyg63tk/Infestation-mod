@@ -3,6 +3,7 @@ package com.joyg63tk.jginfest.command;
 import com.joyg63tk.jginfest.block.entity.HiveCoreBlockEntity;
 import com.joyg63tk.jginfest.hive.HiveAwake;
 import com.joyg63tk.jginfest.hive.HiveRegistry;
+import com.joyg63tk.jginfest.hive.HiveWorkers;
 import com.joyg63tk.jginfest.hive.HiveSimulation;
 import com.joyg63tk.jginfest.hive.plan.HivePlan;
 import com.joyg63tk.jginfest.hive.plan.HivePlanner;
@@ -110,7 +111,11 @@ public final class HiveCommands {
                 + (HiveAwake.isAwake(source.getLevel(), p) ? ", awake" : ", asleep")
                 + ", growth " + String.format("%.1f", r.growth / 24000.0) + " days"
                 + ", " + r.attackers.size() + " attackers remembered"
-                + ", growth speed x" + String.format("%.2f", r.growthFactor())
+                + ", growth speed x" + String.format("%.2f", r.growthFactor() * HiveWorkers.foodFactor(r))
+                + ", workers " + HiveWorkers.population(r, HiveWorkers.Kind.WEAVER) + "/" + HiveWorkers.wanted(HiveWorkers.Kind.WEAVER, r.tier) + " weavers "
+                + "(" + core.liveWorkers(HiveWorkers.Kind.WEAVER) + " out), "
+                + HiveWorkers.population(r, HiveWorkers.Kind.FORAGER) + "/" + HiveWorkers.wanted(HiveWorkers.Kind.FORAGER, r.tier) + " foragers "
+                + "(" + core.liveWorkers(HiveWorkers.Kind.FORAGER) + " out), " + core.repairJobs() + " repair jobs"
                 + infrastructure(r, registry.clock());
         source.sendSuccess(() -> Component.literal("Hive core at " + p.getX() + " " + p.getY() + " " + p.getZ()
                 + ": tier " + core.displayTier() + (core.hasEndCity() ? " (" + core.cityStatus() + ")" : "") + ", " + planned + ", " + core.queued() + " parts queued; " + sim

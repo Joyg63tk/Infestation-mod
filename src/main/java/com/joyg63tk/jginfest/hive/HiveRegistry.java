@@ -51,6 +51,13 @@ public final class HiveRegistry extends SavedData {
         public final Map<UUID, Integer> grudge = new LinkedHashMap<>();
         /** The hive's structures, by heart position. */
         public final Map<BlockPos, Infrastructure> infrastructure = new LinkedHashMap<>();
+        /**
+         * Worker population: how many Weavers and Foragers the hive has, alive in the world or waiting in the
+         * hive while it is not loaded. -1 until first set (a new hive starts with a full brood).
+         */
+        public int weavers = -1, foragers = -1;
+        /** Hive time banked towards the queen's next replacement worker, in ticks. */
+        public long brood;
 
         /** True if at least one structure of the type stands, or the hive has none of that type yet. */
         public boolean isUp(InfrastructureType type) {
@@ -218,6 +225,9 @@ public final class HiveRegistry extends SavedData {
                 infra.add(it);
             }
             t.put("Infrastructure", infra);
+            t.putInt("Weavers", r.weavers);
+            t.putInt("Foragers", r.foragers);
+            t.putLong("Brood", r.brood);
             list.add(t);
         }
         tag.put("Hives", list);
@@ -252,6 +262,9 @@ public final class HiveRegistry extends SavedData {
                 i.downUntil = it.getLong("DownUntil");
                 r.infrastructure.put(BlockPos.of(it.getLong("Pos")), i);
             }
+            r.weavers = t.contains("Weavers") ? t.getInt("Weavers") : -1;
+            r.foragers = t.contains("Foragers") ? t.getInt("Foragers") : -1;
+            r.brood = t.getLong("Brood");
             registry.hives.put(r.core, r);
         }
         for (long site : tag.getLongArray("SpreadSites")) registry.spreadSites.add(BlockPos.of(site));

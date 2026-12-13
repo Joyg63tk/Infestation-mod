@@ -27,6 +27,12 @@ public final class ModItems {
     public static final DeferredItem<DeferredSpawnEggItem> HIVE_QUEEN_SPAWN_EGG = ModRegistries.ITEMS.register("hive_queen_spawn_egg",
             () -> new DeferredSpawnEggItem(ModEntities.HIVE_QUEEN, 0x5A1F66, 0x9AD42C, new Item.Properties()));
 
+    public static final DeferredItem<DeferredSpawnEggItem> WEAVER_SPAWN_EGG = ModRegistries.ITEMS.register("weaver_spawn_egg",
+            () -> new DeferredSpawnEggItem(ModEntities.WEAVER, 0xE2D4BA, 0x76287E, new Item.Properties()));
+
+    public static final DeferredItem<DeferredSpawnEggItem> FORAGER_SPAWN_EGG = ModRegistries.ITEMS.register("forager_spawn_egg",
+            () -> new DeferredSpawnEggItem(ModEntities.FORAGER, 0x8A4628, 0x4E8428, new Item.Properties()));
+
     private ModItems() {}
 
     static void init() {}

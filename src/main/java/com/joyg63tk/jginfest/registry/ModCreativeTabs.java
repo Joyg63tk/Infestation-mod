@@ -25,6 +25,8 @@ public final class ModCreativeTabs {
                         output.accept(ModBlocks.CORE_CARAPACE.get());
                         output.accept(ModItems.ROYAL_PHEROMONE_GLAND.get());
                         output.accept(ModItems.HIVE_QUEEN_SPAWN_EGG.get());
+                        output.accept(ModItems.WEAVER_SPAWN_EGG.get());
+                        output.accept(ModItems.FORAGER_SPAWN_EGG.get());
                     })
                     .build());
 

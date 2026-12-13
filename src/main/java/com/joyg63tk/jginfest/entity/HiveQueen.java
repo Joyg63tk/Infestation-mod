@@ -57,7 +57,7 @@ import java.util.Set;
  * Killing her sterilizes her hive (see {@link HiveCoreBlockEntity#onQueenKilled}). Her health and bite grow
  * with the hive's tier. Like all arthropods she does not burn, so magma and lava floors do not hurt her.
  */
-public class HiveQueen extends Monster implements GeoEntity {
+public class HiveQueen extends Monster implements GeoEntity, HiveBound {
     private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("animation.hive_queen.idle");
     private static final RawAnimation WALK = RawAnimation.begin().thenLoop("animation.hive_queen.walk");
     private static final RawAnimation BITE = RawAnimation.begin().thenPlay("animation.hive_queen.bite");
@@ -111,6 +111,7 @@ public class HiveQueen extends Monster implements GeoEntity {
         setHealth(getMaxHealth());
     }
 
+    @Override
     @Nullable
     public BlockPos hiveCore() {
         return hiveCore;

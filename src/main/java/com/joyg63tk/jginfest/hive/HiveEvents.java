@@ -3,6 +3,7 @@ package com.joyg63tk.jginfest.hive;
 import com.joyg63tk.jginfest.Infestation;
 import com.joyg63tk.jginfest.InfestationConfig;
 import com.joyg63tk.jginfest.block.entity.HiveCoreBlockEntity;
+import com.joyg63tk.jginfest.entity.HiveBound;
 import com.joyg63tk.jginfest.registry.ModBlocks;
 import com.joyg63tk.jginfest.registry.ModItems;
 import com.joyg63tk.jginfest.registry.ModTags;
@@ -16,6 +17,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
@@ -32,8 +34,10 @@ public final class HiveEvents {
     private static final int GRUDGE_BLOCK = 1;
     /** Grudge per structure heart destroyed: farming structures still angers the hive. */
     private static final int GRUDGE_HEART = 5;
-    /** Grudge per hit on a hive member (killing members will add more once mobs exist). */
+    /** Grudge per hit on a hive member. */
     private static final int GRUDGE_MEMBER_HIT = 1;
+    /** Extra grudge for killing a hive member. */
+    private static final int GRUDGE_MEMBER_KILL = 3;
 
     private HiveEvents() {}
 
@@ -86,9 +90,37 @@ public final class HiveEvents {
         LivingEntity target = event.getEntity();
         if (!(target.level() instanceof ServerLevel level) || !target.getType().is(ModTags.HIVE_MEMBERS)) return;
         if (!(event.getSource().getEntity() instanceof Player player)) return;
-        for (HiveCoreBlockEntity core : HiveCoreBlockEntity.coresContaining(level, target.blockPosition())) {
-            core.onAttacked(level, player.getUUID(), GRUDGE_MEMBER_HIT);
+        for (HiveCoreBlockEntity core : memberCores(level, target)) core.onAttacked(level, player.getUUID(), GRUDGE_MEMBER_HIT);
+    }
+
+    /** The loaded hives a member belongs to: the one it is bound to (even out foraging), and any it stands in. */
+    private static List<HiveCoreBlockEntity> memberCores(ServerLevel level, LivingEntity member) {
+        List<HiveCoreBlockEntity> cores = new ArrayList<>(HiveCoreBlockEntity.coresContaining(level, member.blockPosition()));
+        if (member instanceof HiveBound bound && bound.hiveCore() != null && level.isLoaded(bound.hiveCore())
+                && level.getBlockEntity(bound.hiveCore()) instanceof HiveCoreBlockEntity own && !cores.contains(own)) cores.add(own);
+        return cores;
+    }
+
+    /**
+     * A player killing a hive member discovers its hive: the hive wakes from dormancy and starts to grow. It
+     * also deepens the hive's grudge against that player.
+     */
+    @SubscribeEvent
+    public static void onMemberKilled(LivingDeathEvent event) {
+        LivingEntity target = event.getEntity();
+        if (!(target.level() instanceof ServerLevel level) || !target.getType().is(ModTags.HIVE_MEMBERS)) return;
+        if (!(event.getSource().getEntity() instanceof Player player)) return;
+        HiveRegistry registry = HiveRegistry.get(level);
+        if (target instanceof HiveBound bound && bound.hiveCore() != null) {
+            HiveRegistry.Record record = registry.find(bound.hiveCore());
+            if (record != null) {
+                record.discovered = true;
+                record.grudge.merge(player.getUUID(), GRUDGE_MEMBER_KILL, Integer::sum);
+                record.attackers.add(player.getUUID());
+                registry.setDirty();
+            }
         }
+        for (HiveCoreBlockEntity core : memberCores(level, target)) core.onAttacked(level, player.getUUID(), GRUDGE_MEMBER_KILL);
     }
 
     @SubscribeEvent

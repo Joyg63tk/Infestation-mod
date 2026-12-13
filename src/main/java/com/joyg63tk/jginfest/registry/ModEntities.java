@@ -2,7 +2,10 @@ package com.joyg63tk.jginfest.registry;
 
 import com.joyg63tk.jginfest.Infestation;
 import com.joyg63tk.jginfest.entity.AcidSpit;
+import com.joyg63tk.jginfest.entity.Forager;
 import com.joyg63tk.jginfest.entity.HiveQueen;
+import com.joyg63tk.jginfest.entity.HiveWorker;
+import com.joyg63tk.jginfest.entity.Weaver;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -21,6 +24,22 @@ public final class ModEntities {
                     .clientTrackingRange(10)
                     .build(Infestation.id("hive_queen").toString()));
 
+    /** Worker that repairs the hive. MISC like the iron golem: workers don't count against any spawn cap. */
+    public static final DeferredHolder<EntityType<?>, EntityType<Weaver>> WEAVER = ModRegistries.ENTITY_TYPES.register("weaver",
+            () -> EntityType.Builder.of(Weaver::new, MobCategory.MISC)
+                    .sized(0.9f, 0.6f)
+                    .eyeHeight(0.45f)
+                    .clientTrackingRange(8)
+                    .build(Infestation.id("weaver").toString()));
+
+    /** Worker that gathers food for the hive. */
+    public static final DeferredHolder<EntityType<?>, EntityType<Forager>> FORAGER = ModRegistries.ENTITY_TYPES.register("forager",
+            () -> EntityType.Builder.of(Forager::new, MobCategory.MISC)
+                    .sized(0.9f, 0.7f)
+                    .eyeHeight(0.5f)
+                    .clientTrackingRange(8)
+                    .build(Infestation.id("forager").toString()));
+
     /** The queen's acid spit projectile. */
     public static final DeferredHolder<EntityType<?>, EntityType<AcidSpit>> ACID_SPIT = ModRegistries.ENTITY_TYPES.register("acid_spit",
             () -> EntityType.Builder.<AcidSpit>of(AcidSpit::new, MobCategory.MISC)
@@ -36,5 +55,7 @@ public final class ModEntities {
     @SubscribeEvent
     public static void onAttributes(EntityAttributeCreationEvent event) {
         event.put(HIVE_QUEEN.get(), HiveQueen.createAttributes().build());
+        event.put(WEAVER.get(), HiveWorker.createWorkerAttributes().build());
+        event.put(FORAGER.get(), HiveWorker.createWorkerAttributes().build());
     }
 }

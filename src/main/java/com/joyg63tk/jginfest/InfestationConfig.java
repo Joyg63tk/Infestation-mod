@@ -344,6 +344,74 @@ public final class InfestationConfig {
         BUILDER.pop(); // queen
     }
 
+    // ------------------------------------------------------------------ workers
+    static {
+        BUILDER.comment("Worker arthropods: Weavers repair the hive, Foragers bring food home to feed its growth.",
+                "Workers never fight. They flee from players unless the player carries a Royal Pheromone Gland.",
+                "Stat changes apply to workers already in the world the next time they load.").push("workers");
+    }
+
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> WEAVERS_PER_TIER = BUILDER
+            .comment("Weavers a hive keeps at tiers 1 to 4, before the hive size multiplier. Tier 5 uses the tier 4 value.")
+            .defineList("weaversPerTier", List.of(3, 5, 8, 12), () -> 3, o -> o instanceof Integer i && i >= 0 && i <= 200);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> FORAGERS_PER_TIER = BUILDER
+            .comment("Foragers a hive keeps at tiers 1 to 4, before the hive size multiplier. Tier 5 uses the tier 4 value.")
+            .defineList("foragersPerTier", List.of(4, 6, 9, 12), () -> 4, o -> o instanceof Integer i && i >= 0 && i <= 200);
+
+    public static final ModConfigSpec.DoubleValue HATCH_MINUTES = BUILDER
+            .comment("Minutes of hive time the queen needs to replace one lost worker. A hive whose queen is dead",
+                    "never replaces its workers.")
+            .defineInRange("hatchMinutes", 2.0, 0.05, 1000.0);
+
+    public static final ModConfigSpec.DoubleValue FOOD_BASELINE = BUILDER
+            .comment("Share of full growth speed a hive keeps with no Foragers at all (its mushroom farms feed it).",
+                    "With every Forager alive it grows at full speed; each Forager lost slows it down.")
+            .defineInRange("foodBaseline", 0.3, 0.0, 1.0);
+
+    public static final ModConfigSpec.IntValue FLEE_DISTANCE = BUILDER
+            .comment("Workers run from players closer than this many blocks.")
+            .defineInRange("fleeDistance", 6, 0, 32);
+
+    public static final ModConfigSpec.DoubleValue WEAVER_HEALTH = BUILDER
+            .defineInRange("weaverHealth", 12.0, 1.0, 10000.0);
+
+    public static final ModConfigSpec.DoubleValue WEAVER_ARMOR = BUILDER
+            .defineInRange("weaverArmor", 2.0, 0.0, 30.0);
+
+    public static final ModConfigSpec.DoubleValue WEAVER_SPEED = BUILDER
+            .comment("Movement speed (a zombie is 0.23).")
+            .defineInRange("weaverSpeed", 0.24, 0.0, 1.0);
+
+    public static final ModConfigSpec.IntValue WEAVER_BUILD_TICKS = BUILDER
+            .comment("Ticks a Weaver takes to set one block once it reaches a hole (20 ticks = 1 second).")
+            .defineInRange("weaverBuildTicks", 20, 1, 1200);
+
+    public static final ModConfigSpec.DoubleValue FORAGER_HEALTH = BUILDER
+            .defineInRange("foragerHealth", 8.0, 1.0, 10000.0);
+
+    public static final ModConfigSpec.DoubleValue FORAGER_ARMOR = BUILDER
+            .defineInRange("foragerArmor", 0.0, 0.0, 30.0);
+
+    public static final ModConfigSpec.DoubleValue FORAGER_SPEED = BUILDER
+            .defineInRange("foragerSpeed", 0.27, 0.0, 1.0);
+
+    public static final ModConfigSpec.IntValue FORAGE_RADIUS = BUILDER
+            .comment("How far from a hive entrance Foragers look for food, in blocks.")
+            .defineInRange("forageRadius", 40, 8, 128);
+
+    public static final ModConfigSpec.BooleanValue FORAGERS_HARVEST_CROPS = BUILDER
+            .comment("Foragers take ripe crops and berries, player farms included. The plant stays and regrows.")
+            .define("foragersHarvestCrops", true);
+
+    public static final ModConfigSpec.BooleanValue FORAGERS_CUT_PLANTS = BUILDER
+            .comment("Foragers cut down the grass, ferns and flowers they gather. If false they only snip them and leave them standing.")
+            .define("foragersCutPlants", true);
+
+    static {
+        BUILDER.pop(); // workers
+    }
+
     static final ModConfigSpec SPEC = BUILDER.build();
 
     private static ModConfigSpec.ConfigValue<List<? extends String>> stringList(String name, List<String> defaults) {
@@ -375,6 +443,13 @@ public final class InfestationConfig {
         int[] out = new int[4];
         for (int i = 0; i < 4; i++) out[i] = list.get(i);
         return out;
+    }
+
+    /** A per-tier list read for tier 1 to 5 (tier 5 and beyond use the last entry). */
+    public static int forTier(ModConfigSpec.ConfigValue<List<? extends Integer>> value, int tier) {
+        List<? extends Integer> list = value.get();
+        if (list.isEmpty()) return 0;
+        return list.get(Math.max(0, Math.min(tier - 1, list.size() - 1)));
     }
 
     private InfestationConfig() {}

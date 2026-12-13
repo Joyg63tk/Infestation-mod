@@ -77,6 +77,8 @@ public final class HiveSimulation {
         List<HiveRegistry.Record> records = new ArrayList<>(registry.hives());
         for (HiveRegistry.Record record : records) {
             registry.rebuildDue(record);
+            // The queen replaces lost workers, discovered or not (a dormant hive still has its workers about).
+            HiveWorkers.breed(record, STEP);
             // Undiscovered hives lie dormant; a hive whose queen was killed never grows or spreads again.
             if (!record.discovered || record.sterilized) continue;
             HiveCoreBlockEntity core = loadedCore(level, record.core);
@@ -86,7 +88,7 @@ public final class HiveSimulation {
             }
             boolean active = core != null || simulateUnloaded;
             if (record.tier < maxTier(record) && active && (core != null || record.tier < record.visitTier + maxCatchUp)) {
-                record.growth += Math.round(STEP * record.growthFactor());
+                record.growth += Math.round(STEP * record.growthFactor() * HiveWorkers.foodFactor(record));
                 long need = daysForTier(record.tier) * DAY;
                 if (record.growth >= need) {
                     record.growth -= need;
