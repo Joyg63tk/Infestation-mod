@@ -412,6 +412,70 @@ public final class InfestationConfig {
         BUILDER.pop(); // workers
     }
 
+    // ------------------------------------------------------------------ corpse beetle (soldier)
+    static {
+        BUILDER.comment("Corpse Beetles: the hive's soldiers. Stocky horned beetles that guard the hive and attack intruders",
+                "with a horn toss and a pincer bite. Their front is armoured, but their soft abdomen takes extra damage from",
+                "hits from behind or above. A player carrying a Royal Pheromone Gland is left alone unless they attack.",
+                "Stat changes apply to beetles already in the world the next time they load.").push("corpse_beetle");
+    }
+
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> CORPSE_BEETLES_PER_TIER = BUILDER
+            .comment("Corpse Beetles a hive keeps at tiers 1 to 4, before the hive size multiplier. Tier 5 uses the tier 4 value.",
+                    "The queen replaces lost ones like workers (see workers.hatchMinutes).")
+            .defineList("perTier", List.of(2, 4, 6, 9), () -> 2, o -> o instanceof Integer i && i >= 0 && i <= 200);
+
+    public static final ModConfigSpec.DoubleValue CORPSE_BEETLE_HEALTH = BUILDER
+            .defineInRange("health", 40.0, 1.0, 10000.0);
+
+    public static final ModConfigSpec.DoubleValue CORPSE_BEETLE_ARMOR = BUILDER
+            .comment("Armor points (a full diamond set is 20; values above 30 are capped by the game).")
+            .defineInRange("armor", 8.0, 0.0, 30.0);
+
+    public static final ModConfigSpec.DoubleValue CORPSE_BEETLE_ARMOR_TOUGHNESS = BUILDER
+            .defineInRange("armorToughness", 2.0, 0.0, 20.0);
+
+    public static final ModConfigSpec.DoubleValue CORPSE_BEETLE_DAMAGE = BUILDER
+            .comment("Attack damage. The horn toss and the bite deal this times their multiplier.")
+            .defineInRange("attackDamage", 6.0, 0.0, 10000.0);
+
+    public static final ModConfigSpec.DoubleValue CORPSE_BEETLE_HORN_MULTIPLIER = BUILDER
+            .comment("Horn toss damage as a multiple of attack damage.")
+            .defineInRange("hornMultiplier", 1.0, 0.0, 100.0);
+
+    public static final ModConfigSpec.DoubleValue CORPSE_BEETLE_HORN_KNOCKBACK = BUILDER
+            .comment("How hard the horn throws its target backwards (horizontal speed, blocks per tick).")
+            .defineInRange("hornKnockback", 1.6, 0.0, 10.0);
+
+    public static final ModConfigSpec.DoubleValue CORPSE_BEETLE_HORN_LAUNCH = BUILDER
+            .comment("How hard the horn throws its target up into the air (vertical speed, blocks per tick). 0.9 is about",
+                    "5 blocks high.")
+            .defineInRange("hornLaunch", 0.9, 0.0, 10.0);
+
+    public static final ModConfigSpec.DoubleValue CORPSE_BEETLE_BITE_MULTIPLIER = BUILDER
+            .comment("Pincer bite damage as a multiple of attack damage.")
+            .defineInRange("biteMultiplier", 1.3, 0.0, 100.0);
+
+    public static final ModConfigSpec.DoubleValue CORPSE_BEETLE_REAR_MULTIPLIER = BUILDER
+            .comment("Damage taken from behind or from above (its soft abdomen), as a multiple.")
+            .defineInRange("rearDamageMultiplier", 1.75, 0.0, 100.0);
+
+    public static final ModConfigSpec.DoubleValue CORPSE_BEETLE_FRONT_MULTIPLIER = BUILDER
+            .comment("Damage taken from the front (its armoured head and horn), as a multiple.")
+            .defineInRange("frontDamageMultiplier", 0.6, 0.0, 100.0);
+
+    public static final ModConfigSpec.DoubleValue CORPSE_BEETLE_SPEED = BUILDER
+            .comment("Movement speed (a zombie is 0.23).")
+            .defineInRange("movementSpeed", 0.22, 0.0, 1.0);
+
+    public static final ModConfigSpec.IntValue CORPSE_BEETLE_GUARD_RANGE = BUILDER
+            .comment("How far past the edge of its hive a Corpse Beetle chases intruders, in blocks.")
+            .defineInRange("guardRange", 16, 0, 128);
+
+    static {
+        BUILDER.pop(); // corpse_beetle
+    }
+
     static final ModConfigSpec SPEC = BUILDER.build();
 
     private static ModConfigSpec.ConfigValue<List<? extends String>> stringList(String name, List<String> defaults) {

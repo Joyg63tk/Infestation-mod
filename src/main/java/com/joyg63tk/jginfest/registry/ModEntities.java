@@ -2,6 +2,7 @@ package com.joyg63tk.jginfest.registry;
 
 import com.joyg63tk.jginfest.Infestation;
 import com.joyg63tk.jginfest.entity.AcidSpit;
+import com.joyg63tk.jginfest.entity.CorpseBeetle;
 import com.joyg63tk.jginfest.entity.Forager;
 import com.joyg63tk.jginfest.entity.HiveQueen;
 import com.joyg63tk.jginfest.entity.HiveWorker;
@@ -40,6 +41,17 @@ public final class ModEntities {
                     .clientTrackingRange(8)
                     .build(Infestation.id("forager").toString()));
 
+    /**
+     * The Corpse Beetle, the hive's soldier. Its hitbox covers the shell (the horn and jaws reach past it) and
+     * fits the hive's 3-block tunnels.
+     */
+    public static final DeferredHolder<EntityType<?>, EntityType<CorpseBeetle>> CORPSE_BEETLE = ModRegistries.ENTITY_TYPES.register("corpse_beetle",
+            () -> EntityType.Builder.of(CorpseBeetle::new, MobCategory.MONSTER)
+                    .sized(2.0f, 1.4f)
+                    .eyeHeight(0.8f)
+                    .clientTrackingRange(8)
+                    .build(Infestation.id("corpse_beetle").toString()));
+
     /** The queen's acid spit projectile. */
     public static final DeferredHolder<EntityType<?>, EntityType<AcidSpit>> ACID_SPIT = ModRegistries.ENTITY_TYPES.register("acid_spit",
             () -> EntityType.Builder.<AcidSpit>of(AcidSpit::new, MobCategory.MISC)
@@ -57,5 +69,6 @@ public final class ModEntities {
         event.put(HIVE_QUEEN.get(), HiveQueen.createAttributes().build());
         event.put(WEAVER.get(), HiveWorker.createWorkerAttributes().build());
         event.put(FORAGER.get(), HiveWorker.createWorkerAttributes().build());
+        event.put(CORPSE_BEETLE.get(), CorpseBeetle.createAttributes().build());
     }
 }

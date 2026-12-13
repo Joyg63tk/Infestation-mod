@@ -33,6 +33,9 @@ public final class ModItems {
     public static final DeferredItem<DeferredSpawnEggItem> FORAGER_SPAWN_EGG = ModRegistries.ITEMS.register("forager_spawn_egg",
             () -> new DeferredSpawnEggItem(ModEntities.FORAGER, 0x8A4628, 0x4E8428, new Item.Properties()));
 
+    public static final DeferredItem<DeferredSpawnEggItem> CORPSE_BEETLE_SPAWN_EGG = ModRegistries.ITEMS.register("corpse_beetle_spawn_egg",
+            () -> new DeferredSpawnEggItem(ModEntities.CORPSE_BEETLE, 0x6A2470, 0xE2C8A0, new Item.Properties()));
+
     private ModItems() {}
 
     static void init() {}
