@@ -1,0 +1,95 @@
+package com.joyg63tk.jginfest.entity;
+
+import com.joyg63tk.jginfest.registry.ModEntities;
+import com.joyg63tk.jginfest.registry.ModTags;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
+
+/**
+ * A glob of acid spat by the hive queen. It arcs like a llama's spit, burns what it hits and poisons it.
+ * It has no model: it is drawn with particles, so it glows the same green as her egg sack.
+ */
+public class AcidSpit extends Projectile {
+    public static final float DAMAGE = 6f;
+    private static final DustParticleOptions ACID = new DustParticleOptions(new Vector3f(0.65f, 1.0f, 0.2f), 1.6f);
+
+    public AcidSpit(EntityType<? extends AcidSpit> type, Level level) {
+        super(type, level);
+    }
+
+    public AcidSpit(Level level, LivingEntity owner) {
+        this(ModEntities.ACID_SPIT.get(), level);
+        setOwner(owner);
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        Vec3 motion = getDeltaMovement();
+        HitResult hit = ProjectileUtil.getHitResultOnMoveVector(this, this::canHitEntity);
+        if (hit.getType() != HitResult.Type.MISS) onHit(hit);
+        if (isRemoved()) return;
+        double x = getX() + motion.x, y = getY() + motion.y, z = getZ() + motion.z;
+        updateRotation();
+        if (level().isClientSide) {
+            for (int i = 0; i < 3; i++) {
+                level().addParticle(ACID, getX() + motion.x * i / 3, getY() + motion.y * i / 3, getZ() + motion.z * i / 3, 0, 0, 0);
+            }
+            if (random.nextInt(3) == 0) level().addParticle(ParticleTypes.ITEM_SLIME, getX(), getY(), getZ(), 0, 0, 0);
+        }
+        if (level().getBlockStates(getBoundingBox()).noneMatch(BlockBehaviour.BlockStateBase::isAir) || isInWaterOrBubble()) {
+            discard();
+            return;
+        }
+        setDeltaMovement(motion.scale(0.99));
+        if (!isNoGravity()) setDeltaMovement(getDeltaMovement().add(0, -0.05, 0));
+        setPos(x, y, z);
+        if (tickCount > 100) discard();
+    }
+
+    @Override
+    protected boolean canHitEntity(Entity target) {
+        return super.canHitEntity(target) && !target.getType().is(ModTags.HIVE_MEMBERS);
+    }
+
+    @Override
+    protected void onHitEntity(EntityHitResult result) {
+        super.onHitEntity(result);
+        Entity owner = getOwner();
+        Entity target = result.getEntity();
+        LivingEntity shooter = owner instanceof LivingEntity living ? living : null;
+        if (target.hurt(damageSources().spit(this, shooter), DAMAGE) && target instanceof LivingEntity living) {
+            living.addEffect(new MobEffectInstance(MobEffects.POISON, 100, 1), owner);
+        }
+    }
+
+    @Override
+    protected void onHit(HitResult result) {
+        super.onHit(result);
+        if (level() instanceof ServerLevel serverLevel) {
+            serverLevel.sendParticles(ACID, getX(), getY(), getZ(), 18, 0.4, 0.3, 0.4, 0.02);
+            playSound(SoundEvents.SLIME_SQUISH, 1.0f, 0.6f);
+            discard();
+        }
+    }
+}

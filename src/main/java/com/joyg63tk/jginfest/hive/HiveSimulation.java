@@ -77,7 +77,8 @@ public final class HiveSimulation {
         List<HiveRegistry.Record> records = new ArrayList<>(registry.hives());
         for (HiveRegistry.Record record : records) {
             registry.rebuildDue(record);
-            if (!record.discovered) continue;
+            // Undiscovered hives lie dormant; a hive whose queen was killed never grows or spreads again.
+            if (!record.discovered || record.sterilized) continue;
             HiveCoreBlockEntity core = loadedCore(level, record.core);
             if (core != null) {
                 record.tier = Math.max(record.tier, core.displayTier());

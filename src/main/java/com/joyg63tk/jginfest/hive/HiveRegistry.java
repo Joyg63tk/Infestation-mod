@@ -35,6 +35,8 @@ public final class HiveRegistry extends SavedData {
         public final BlockPos core;
         public int tier;
         public boolean discovered;
+        /** The queen was killed: the hive no longer grows, spreads or raids. */
+        public boolean sterilized;
         /** Hive time banked towards the next tier, in ticks. */
         public long growth;
         /** The hive's tier when a player was last near it. Unloaded hives grow at most maxCatchUpTiers past it. */
@@ -191,6 +193,7 @@ public final class HiveRegistry extends SavedData {
             t.put("Core", NbtUtils.writeBlockPos(r.core));
             t.putInt("Tier", r.tier);
             t.putBoolean("Discovered", r.discovered);
+            t.putBoolean("Sterilized", r.sterilized);
             t.putLong("Growth", r.growth);
             t.putInt("VisitTier", r.visitTier);
             t.putLong("LastSpread", r.lastSpread);
@@ -233,6 +236,7 @@ public final class HiveRegistry extends SavedData {
             if (core == null) continue;
             Record r = new Record(core, Math.max(1, t.getInt("Tier")));
             r.discovered = t.getBoolean("Discovered");
+            r.sterilized = t.getBoolean("Sterilized");
             r.growth = t.getLong("Growth");
             r.visitTier = Math.max(1, t.getInt("VisitTier"));
             r.lastSpread = t.getLong("LastSpread");

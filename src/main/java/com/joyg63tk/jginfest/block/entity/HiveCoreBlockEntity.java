@@ -4,6 +4,8 @@ import com.joyg63tk.jginfest.Infestation;
 import com.joyg63tk.jginfest.InfestationConfig;
 import com.joyg63tk.jginfest.block.HiveWallBlock;
 import com.joyg63tk.jginfest.block.InfrastructureHeartBlock;
+import com.joyg63tk.jginfest.entity.HiveQueen;
+import com.joyg63tk.jginfest.registry.ModEntities;
 import com.joyg63tk.jginfest.hive.HiveAwake;
 import com.joyg63tk.jginfest.hive.InfrastructureType;
 import com.joyg63tk.jginfest.registry.ModBlocks;
@@ -23,6 +25,9 @@ import com.joyg63tk.jginfest.registry.ModBlockEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
@@ -100,6 +105,12 @@ public class HiveCoreBlockEntity extends BlockEntity {
     private HiveEndCity city;
     /** The tier the queen chamber was last built at, so growth enlarges it instead of rebuilding it. 0 = not built. */
     private int queenTier;
+    /** The queen hatches once, when her chamber is first built. If she dies the hive is sterilized for good. */
+    private boolean queenSpawned;
+    private boolean sterilized;
+    @Nullable
+    private UUID queenId;
+    private int queenTicks;
     /** Next room or tunnel the background repair looks at, as an index into the built parts. */
     private int repairCursor;
     private int repairTicks;
@@ -222,6 +233,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
             core.repairStep(serverLevel);
             core.restoreInfrastructure(serverLevel);
             if (++core.sealTicks % SEAL_EVERY == 0) core.sealQueen(serverLevel);
+            if (++core.queenTicks % QUEEN_CHECK_EVERY == 0) core.ensureQueen(serverLevel);
             if (core.closingDoors) core.closeDoors(serverLevel);
         }
     }
@@ -234,6 +246,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
         synced = true;
         if (plan() == null) return;
         HiveRegistry.Record record = HiveRegistry.get(level).ensure(worldPosition, displayTier());
+        if (record.sterilized) sterilized = true;
         while (displayTier() < record.tier && grow()) { }
         record.tier = displayTier();
         record.visitTier = displayTier();
@@ -567,10 +580,11 @@ public class HiveCoreBlockEntity extends BlockEntity {
      */
     public boolean grow() {
         HivePlan plan = plan();
-        if (plan == null) return false;
+        if (plan == null || sterilized) return false;
         if (tier >= 4) return ascend();
         List<Integer> standing = builtParts();
         tier++;
+        strengthenQueen();
         int queen = plan.queenIndex();
         if (queen >= 0) {
             queue.remove(Integer.valueOf(queen));
@@ -602,6 +616,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
     private boolean ascend() {
         if (endCity) return false;
         endCity = true;
+        strengthenQueen();
         if (level instanceof ServerLevel serverLevel) {
             HiveRegistry.Record record = HiveRegistry.get(serverLevel).ensure(worldPosition, 5);
             record.tier = 5;
@@ -914,6 +929,90 @@ public class HiveCoreBlockEntity extends BlockEntity {
     private transient List<BlockPos> queenDoorCells;
     private transient int queenDoorCellsKey = -1;
 
+    private static final int QUEEN_CHECK_EVERY = 5;
+
+    /** Whether the hive's queen has been killed: it no longer grows, spreads or raids. */
+    public boolean sterilized() {
+        return sterilized;
+    }
+
+    /** "alive", "not hatched yet" or "dead (sterilized)", for the hive info command. */
+    public String queenStatus() {
+        if (sterilized) return "dead (sterilized)";
+        return queenSpawned ? "alive" : "not hatched yet";
+    }
+
+    /**
+     * Hatches the queen in her chamber once it has been built. She is only ever spawned once: when she dies the
+     * hive is sterilized, and if her chunk is merely unloaded she is still there when it loads again.
+     */
+    private void ensureQueen(ServerLevel level) {
+        if (queenSpawned || sterilized || queenTier == 0) return;
+        HivePlan plan = plan();
+        if (plan == null || plan.queenIndex() < 0) return;
+        PlannedRoom room = plan.rooms.get(plan.queenIndex());
+        BlockPos centre = new BlockPos(room.cx, room.floorY + 1, room.cz);
+        if (!level.isLoaded(centre)) return;
+        HiveQueen queen = ModEntities.HIVE_QUEEN.get().create(level);
+        if (queen == null) return;
+        BlockPos spot = queenSpot(level, queen, room);
+        if (spot == null) return;
+        queen.moveTo(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5, level.random.nextFloat() * 360f, 0f);
+        queen.finalizeSpawn(level, level.getCurrentDifficultyAt(spot), MobSpawnType.STRUCTURE, null);
+        int radius = Math.max(4, (room.type.widthAt(Math.min(4, tier)) - 1) / 2);
+        queen.bindToHive(worldPosition, centre, radius, displayTier());
+        level.addFreshEntity(queen);
+        queenSpawned = true;
+        queenId = queen.getUUID();
+        setChanged();
+    }
+
+    /** A free spot on the chamber floor big enough for her, as close to the middle (her dais) as possible. */
+    @Nullable
+    private static BlockPos queenSpot(ServerLevel level, HiveQueen queen, PlannedRoom room) {
+        int y = room.floorY + 1;
+        for (int r = 0; r <= 8; r++) {
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
+                    queen.setPos(room.cx + dx + 0.5, y, room.cz + dz + 0.5);
+                    if (level.noCollision(queen)) return new BlockPos(room.cx + dx, y, room.cz + dz);
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The hive grew: its queen grows tougher with it, if she is around. */
+    private void strengthenQueen() {
+        if (queenId != null && level instanceof ServerLevel serverLevel
+                && serverLevel.getEntity(queenId) instanceof HiveQueen queen) {
+            queen.setHiveTier(displayTier());
+        }
+    }
+
+    /**
+     * The queen of the hive whose core is at {@code core} was killed: the hive is sterilized. It stops growing,
+     * spreading and raiding for good, though its workers and livestock carry on. Players nearby are told.
+     */
+    public static void onQueenKilled(ServerLevel level, BlockPos core, BlockPos where) {
+        HiveRegistry registry = HiveRegistry.get(level);
+        HiveRegistry.Record record = registry.find(core);
+        if (record != null) {
+            record.sterilized = true;
+            registry.setDirty();
+        }
+        if (level.isLoaded(core) && level.getBlockEntity(core) instanceof HiveCoreBlockEntity be) {
+            be.sterilized = true;
+            be.queenSpawned = true;
+            be.setChanged();
+        }
+        Component message = Component.translatable("message.jginfest.queen_killed");
+        for (ServerPlayer player : level.players()) {
+            if (player.blockPosition().closerThan(where, 96)) player.sendSystemMessage(message);
+        }
+    }
+
     /** Keeps the queen chamber sealed: any doorway left empty (a door broken, or never placed) gets a closed door. */
     private void sealQueen(ServerLevel level) {
         HivePlan plan = plan();
@@ -1018,6 +1117,9 @@ public class HiveCoreBlockEntity extends BlockEntity {
         tag.putInt("CityIndex", cityIndex);
         tag.putBoolean("CityDone", cityDone);
         tag.putInt("QueenTier", queenTier);
+        tag.putBoolean("QueenSpawned", queenSpawned);
+        tag.putBoolean("Sterilized", sterilized);
+        if (queenId != null) tag.putUUID("QueenId", queenId);
         tag.putInt("RepairCursor", repairCursor);
         tag.putBoolean("ClosingDoors", closingDoors);
         tag.putInt("SpireRoom", spireRoom);
@@ -1056,6 +1158,9 @@ public class HiveCoreBlockEntity extends BlockEntity {
         citySize = null;
         // Hives saved before queenTier existed: their queen chamber stands at the current tier unless queued.
         queenTier = tag.contains("QueenTier") ? tag.getInt("QueenTier") : (queue.contains(0) ? 0 : tier);
+        queenSpawned = tag.getBoolean("QueenSpawned");
+        sterilized = tag.getBoolean("Sterilized");
+        queenId = tag.hasUUID("QueenId") ? tag.getUUID("QueenId") : null;
         repairCursor = tag.getInt("RepairCursor");
         closingDoors = tag.getBoolean("ClosingDoors");
         spireRoom = tag.contains("SpireRoom") ? tag.getInt("SpireRoom") : -1;

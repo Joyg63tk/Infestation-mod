@@ -32,5 +32,10 @@
   "message.jginfest.hive_evolved.3": "A deep hum rolls through the earth. Somewhere, a Nest has become a Hive, and it will soon send out new queens.",
   "message.jginfest.hive_evolved.4": "The world shudders. Somewhere, a Hive has hardened into a Fortress.",
   "message.jginfest.hive_evolved.5": "The sky turns violet. Somewhere, a Fortress has raised a city of the End above its walls.",
-  "message.jginfest.hive_evolved.location": " (near %s, %s)"
+  "message.jginfest.hive_evolved.location": " (near %s, %s)",
+  "entity.jginfest.hive_queen": "Hive Queen",
+  "entity.jginfest.acid_spit": "Acid Spit",
+  "item.jginfest.royal_pheromone_gland": "Royal Pheromone Gland",
+  "item.jginfest.hive_queen_spawn_egg": "Hive Queen Spawn Egg",
+  "message.jginfest.queen_killed": "The queen is dead. Her hive falls silent: it will never grow, spread or raid again, though its workers carry on."
 }

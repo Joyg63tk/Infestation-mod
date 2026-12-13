@@ -1,16 +1,19 @@
 package com.joyg63tk.jginfest.client;
 
 import com.joyg63tk.jginfest.Infestation;
+import com.joyg63tk.jginfest.registry.ModEntities;
+import net.minecraft.client.renderer.entity.NoopRenderer;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 
 /**
- * Client-only entry point. GeckoLib entity renderers will be registered from here.
+ * Client-only entry point: config screen and entity renderers.
  */
 @Mod(value = Infestation.MODID, dist = Dist.CLIENT)
 public class InfestationClient {
@@ -18,6 +21,13 @@ public class InfestationClient {
         // Lets players edit the mod's config from the Mods screen.
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         modEventBus.addListener(InfestationClient::clientSetup);
+        modEventBus.addListener(InfestationClient::registerRenderers);
+    }
+
+    private static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerEntityRenderer(ModEntities.HIVE_QUEEN.get(), HiveQueenRenderer::new);
+        // The acid spit is drawn with particles only.
+        event.registerEntityRenderer(ModEntities.ACID_SPIT.get(), NoopRenderer::new);
     }
 
     private static void clientSetup(FMLClientSetupEvent event) {
