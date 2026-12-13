@@ -30,7 +30,8 @@ import java.util.Set;
  * rooms and tunnels, and when attacked it seals tunnels with hive doors. Everything is worked out from the
  * hive's plan, so a hole made by a player, a cave or another mod's terrain looks the same.
  * <p>
- * Until Worker mobs exist the hive core does this work itself; later the Workers will take these jobs.
+ * The core finds the holes and hands them to its Weavers as repair jobs (see {@link #findMissing}); a
+ * Weaver walks to the hole and sets the block with {@link #patch}.
  */
 public final class HiveMaintenance {
     private HiveMaintenance() {}
@@ -131,8 +132,42 @@ public final class HiveMaintenance {
         return placed;
     }
 
+    /**
+     * Finds up to {@code max} missing blocks among the targets, skipping those already in {@code skip}.
+     *
+     * @return {packed position, 1 if floor else 0} for each
+     */
+    public static List<long[]> findMissing(ServerLevel level, Targets targets, int max, Set<BlockPos> skip) {
+        List<long[]> out = new ArrayList<>();
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        long[] positions = targets.positions();
+        for (int i = 0; i < positions.length && out.size() < max; i++) {
+            long p = positions[i];
+            cursor.set(HiveGeometry.x(p), HiveGeometry.y(p), HiveGeometry.z(p));
+            if (!level.isLoaded(cursor) || skip.contains(cursor)) continue;
+            if (!needsPatch(level.getBlockState(cursor))) continue;
+            out.add(new long[]{cursor.asLong(), targets.floor()[i] ? 1 : 0});
+        }
+        return out;
+    }
+
+    /**
+     * Sets one repair block: hive resin for a floor, hardened resin at the hive's tier for a wall. Nothing is
+     * placed if the hole was already filled or something is standing in it.
+     *
+     * @return true if the block was placed
+     */
+    public static boolean patch(ServerLevel level, BlockPos pos, boolean isFloor, int tier) {
+        if (!level.isLoaded(pos) || !needsPatch(level.getBlockState(pos))) return false;
+        if (!level.getEntitiesOfClass(LivingEntity.class, new AABB(pos)).isEmpty()) return false;
+        BlockState state = isFloor ? ModBlocks.HIVE_RESIN.get().defaultBlockState()
+                : HiveWallBlock.withTier(ModBlocks.HARDENED_RESIN.get().defaultBlockState(), tier);
+        level.setBlock(pos, state, Block.UPDATE_ALL);
+        return true;
+    }
+
     /** Open space, plants, snow, fluids and the like: anything a wall could stand in. Player-placed solid blocks stay. */
-    private static boolean needsPatch(BlockState state) {
+    public static boolean needsPatch(BlockState state) {
         if (state.is(ModTags.HIVE_BLOCKS)) return false;
         return state.isAir() || state.canBeReplaced() || !state.getFluidState().isEmpty();
     }

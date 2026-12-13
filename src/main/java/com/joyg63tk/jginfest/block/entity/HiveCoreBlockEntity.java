@@ -5,6 +5,7 @@ import com.joyg63tk.jginfest.InfestationConfig;
 import com.joyg63tk.jginfest.block.HiveWallBlock;
 import com.joyg63tk.jginfest.block.InfrastructureHeartBlock;
 import com.joyg63tk.jginfest.entity.HiveQueen;
+import com.joyg63tk.jginfest.entity.HiveWorker;
 import com.joyg63tk.jginfest.registry.ModEntities;
 import com.joyg63tk.jginfest.hive.HiveAwake;
 import com.joyg63tk.jginfest.hive.InfrastructureType;
@@ -16,6 +17,8 @@ import com.joyg63tk.jginfest.hive.HiveMaintenance;
 import com.joyg63tk.jginfest.hive.HivePerimeter;
 import com.joyg63tk.jginfest.hive.HivePlanNbt;
 import com.joyg63tk.jginfest.hive.HiveRegistry;
+import com.joyg63tk.jginfest.hive.HiveRoutes;
+import com.joyg63tk.jginfest.hive.HiveWorkers;
 import com.joyg63tk.jginfest.hive.plan.Box;
 import com.joyg63tk.jginfest.hive.plan.HivePlan;
 import com.joyg63tk.jginfest.hive.plan.PlannedRoom;
@@ -27,11 +30,14 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.util.RandomSource;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -42,6 +48,8 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -66,8 +74,14 @@ public class HiveCoreBlockEntity extends BlockEntity {
     private static final int REPAIR_INTERVAL = 20;
     /** Background repair checks one part every this many repair intervals; damaged parts are checked every interval. */
     private static final int SCAN_EVERY = 5;
-    /** Blocks patched per second at tiers 1 to 4, before the repairRate config. */
-    private static final int[] REPAIR_PER_SECOND = {2, 3, 4, 6};
+    /** Open repair jobs kept per Weaver out in the hive. */
+    private static final int JOBS_PER_WEAVER = 3;
+    /** A claimed job whose Weaver has not finished it after this many ticks is handed out again. */
+    private static final int CLAIM_TIMEOUT = 900;
+    /** After this many Weavers have given up on a hole (none could reach it), the hive seals it itself. */
+    private static final int MAX_JOB_FAILURES = 2;
+    /** Repair intervals between checks of the worker population. */
+    private static final int WORKER_CHECK_EVERY = 3;
     /** Loaded hive cores per dimension, so an attack on a hive block can find its hive. */
     private static final Map<ResourceKey<Level>, Set<BlockPos>> LOADED = new ConcurrentHashMap<>();
 
@@ -119,6 +133,11 @@ public class HiveCoreBlockEntity extends BlockEntity {
 
     /** Parts damaged since they were last repaired. Not saved: the background scan finds anything missed. */
     private final Set<Integer> damaged = new LinkedHashSet<>();
+    /** Holes waiting for a Weaver, by position. Not saved: the repair scan finds them again. */
+    private final Map<BlockPos, RepairJob> repairJobs = new LinkedHashMap<>();
+    /** Workers of this hive walking about in the world now. Not saved: workers sign in again when they load. */
+    private final Map<HiveWorkers.Kind, Set<UUID>> liveWorkers = new EnumMap<>(HiveWorkers.Kind.class);
+    private int workerTicks;
     /** Repair targets per part, worked out once per tier and built set. */
     private final Map<Integer, HiveMaintenance.Targets> targetCache = new HashMap<>();
     private boolean synced;
@@ -235,6 +254,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
             if (++core.sealTicks % SEAL_EVERY == 0) core.sealQueen(serverLevel);
             if (++core.queenTicks % QUEEN_CHECK_EVERY == 0) core.ensureQueen(serverLevel);
             if (core.closingDoors) core.closeDoors(serverLevel);
+            if (++core.workerTicks % WORKER_CHECK_EVERY == 0) core.tendWorkers(serverLevel);
         }
     }
 
@@ -380,7 +400,27 @@ public class HiveCoreBlockEntity extends BlockEntity {
         if (!level.hasChunk(spireHeart.getX() >> 4, spireHeart.getZ() >> 4)) return;
         if (!spireUp(level) || level.getBlockState(spireHeart).is(ModBlocks.INFRASTRUCTURE_HEART.get())) return;
         spireTier = 0;
+        callWeaverTo(level, spireHeart);
         setChanged();
+    }
+
+    /**
+     * For show: when the hive rebuilds a structure while a player is close enough to see it, the nearest Weaver
+     * goes out to the site and works there for a while. The rebuild does not wait for it.
+     */
+    private void callWeaverTo(ServerLevel level, BlockPos site) {
+        if (level.getNearestPlayer(site.getX() + 0.5, site.getY() + 0.5, site.getZ() + 0.5, 64, false) == null) return;
+        HiveWorker best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (UUID id : live(HiveWorkers.Kind.WEAVER)) {
+            if (!(level.getEntity(id) instanceof HiveWorker w) || !w.isAlive()) continue;
+            double d = w.distanceToSqr(site.getX(), site.getY(), site.getZ());
+            if (d < bestDist) {
+                bestDist = d;
+                best = w;
+            }
+        }
+        if (best != null) best.sendOnErrand(site);
     }
 
     private int pickSpireRoom(ServerLevel level, HivePlan plan) {
@@ -855,18 +895,19 @@ public class HiveCoreBlockEntity extends BlockEntity {
     }
 
     /**
-     * Patches holes: parts known to be damaged first, and every few seconds one more part in turn, which
-     * catches holes made by terrain, other mods or anything else no event reported.
+     * Looks for holes: parts known to be damaged first, and every few seconds one more part in turn, which
+     * catches holes made by terrain, other mods or anything else no event reported. Holes become repair jobs
+     * for the hive's Weavers; with no Weavers about, nothing gets repaired.
      */
     private void repairStep(ServerLevel level) {
-        double rate = InfestationConfig.REPAIR_RATE.get();
         HivePlan plan = plan();
-        if (rate <= 0 || plan == null) return;
+        if (InfestationConfig.REPAIR_RATE.get() <= 0 || plan == null) return;
         List<Integer> built = builtParts();
         if (built.isEmpty()) return;
-        // A hive whose spire is down can't breathe well: it repairs at half speed.
-        double spireFactor = spireUp(level) ? 1.0 : 0.5;
-        int budget = Math.max(1, (int) Math.round(REPAIR_PER_SECOND[tier - 1] * rate * spireFactor));
+        expireJobs(level);
+        int weavers = liveWorkers(HiveWorkers.Kind.WEAVER);
+        int room = JOBS_PER_WEAVER * weavers - repairJobs.size();
+        if (room <= 0) return;
         Integer code = null;
         boolean fromDamage = false;
         damaged.retainAll(built);
@@ -879,18 +920,268 @@ public class HiveCoreBlockEntity extends BlockEntity {
         }
         if (code == null) return;
         Box box = code >= 0 ? plan.rooms.get(code).box : plan.tunnels.get(-code - 1).box;
-        int placed = 0;
+        int found = 0;
         if (loaded(level, box)) {
             Set<Integer> builtSet = new HashSet<>(built);
             final int part = code;
             HiveMaintenance.Targets targets = targetCache.computeIfAbsent(part, c -> HiveMaintenance.targets(plan, tier, c, builtSet));
-            placed = HiveMaintenance.repair(level, targets, tier, budget);
+            for (long[] hole : HiveMaintenance.findMissing(level, targets, room, repairJobs.keySet())) {
+                BlockPos pos = BlockPos.of(hole[0]);
+                repairJobs.put(pos, new RepairJob(pos, hole[1] == 1));
+                found++;
+            }
         }
-        if (placed < budget) {
+        if (found < room) {
             if (fromDamage) damaged.remove(code);
             else repairCursor++;
         }
-        if (placed > 0) setChanged();
+    }
+
+    /** A hole in the hive waiting to be sealed by a Weaver. */
+    public static final class RepairJob {
+        public final BlockPos pos;
+        public final boolean floor;
+        @Nullable
+        UUID claimedBy;
+        long claimedAt;
+        int failures;
+
+        RepairJob(BlockPos pos, boolean floor) {
+            this.pos = pos.immutable();
+            this.floor = floor;
+        }
+    }
+
+    public int repairJobs() {
+        return repairJobs.size();
+    }
+
+    /** Hands out jobs again whose Weaver vanished or took too long. */
+    private void expireJobs(ServerLevel level) {
+        long now = level.getGameTime();
+        for (RepairJob job : repairJobs.values()) {
+            if (job.claimedBy != null && (now - job.claimedAt > CLAIM_TIMEOUT || !(level.getEntity(job.claimedBy) instanceof HiveWorker w) || !w.isAlive()))
+                job.claimedBy = null;
+        }
+    }
+
+    /** The open hole nearest to the Weaver, now reserved for it, or null if there is none. */
+    @Nullable
+    public RepairJob claimRepairJob(HiveWorker weaver) {
+        RepairJob best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (RepairJob job : repairJobs.values()) {
+            if (job.claimedBy != null) continue;
+            double d = job.pos.distSqr(weaver.blockPosition());
+            if (d < bestDist) {
+                bestDist = d;
+                best = job;
+            }
+        }
+        if (best != null) {
+            best.claimedBy = weaver.getUUID();
+            best.claimedAt = weaver.level().getGameTime();
+        }
+        return best;
+    }
+
+    /**
+     * A Weaver is done with a job. If it set the block (or the hole is gone) the job ends; if it could not reach
+     * the hole the job goes back on the list, and once enough Weavers have failed the hive seals it itself.
+     */
+    public void finishRepairJob(ServerLevel level, RepairJob job, boolean reached) {
+        if (repairJobs.get(job.pos) != job) return;
+        job.claimedBy = null;
+        if (reached) {
+            if (HiveMaintenance.patch(level, job.pos, job.floor, tier))
+                level.levelEvent(LevelEvent.PARTICLES_DESTROY_BLOCK, job.pos, Block.getId(level.getBlockState(job.pos)));
+            repairJobs.remove(job.pos);
+            setChanged();
+            return;
+        }
+        if (++job.failures >= MAX_JOB_FAILURES) {
+            HiveMaintenance.patch(level, job.pos, job.floor, tier);
+            repairJobs.remove(job.pos);
+            setChanged();
+        }
+    }
+
+    /** A Weaver dropped a job it had claimed (it was scared off, or its hive went to sleep): someone else may take it. */
+    public void releaseRepairJob(RepairJob job) {
+        if (repairJobs.get(job.pos) == job) job.claimedBy = null;
+    }
+
+    /** Whether the hole is still waiting to be sealed (another Weaver or the hive may have done it already). */
+    public boolean jobOpen(ServerLevel level, RepairJob job) {
+        if (repairJobs.get(job.pos) != job) return false;
+        if (!HiveMaintenance.needsPatch(level.getBlockState(job.pos))) {
+            repairJobs.remove(job.pos);
+            return false;
+        }
+        return true;
+    }
+
+    /** Ticks a Weaver takes per block: weaverBuildTicks, slower with a low repairRate or the spire down. */
+    public int buildTicks(ServerLevel level) {
+        double rate = Math.max(0.05, InfestationConfig.REPAIR_RATE.get());
+        double spireFactor = spireUp(level) ? 1.0 : 0.5; // a hive whose spire is down can't breathe well
+        return Math.max(1, (int) Math.round(InfestationConfig.WEAVER_BUILD_TICKS.get() / (rate * spireFactor)));
+    }
+
+    // ------------------------------------------------------------------ workers
+
+    /** How many workers of a kind this hive has out in the world now. */
+    public int liveWorkers(HiveWorkers.Kind kind) {
+        Set<UUID> set = liveWorkers.get(kind);
+        return set == null ? 0 : set.size();
+    }
+
+    private Set<UUID> live(HiveWorkers.Kind kind) {
+        return liveWorkers.computeIfAbsent(kind, k -> new LinkedHashSet<>());
+    }
+
+    private void prune(ServerLevel level, HiveWorkers.Kind kind) {
+        live(kind).removeIf(id -> !(level.getEntity(id) instanceof HiveWorker w) || !w.isAlive());
+    }
+
+    /**
+     * A worker of this hive loaded with its chunk: it may stay if the hive has room for it in its count,
+     * otherwise it was already replaced and leaves (it returns to the hive's count, not dies).
+     */
+    public boolean adopt(ServerLevel level, HiveWorker worker) {
+        HiveRegistry.Record record = HiveRegistry.get(level).find(worldPosition);
+        if (record == null) return false;
+        Set<UUID> set = live(worker.kind());
+        if (set.contains(worker.getUUID())) return true;
+        prune(level, worker.kind());
+        if (set.size() >= HiveWorkers.population(record, worker.kind())) return false;
+        set.add(worker.getUUID());
+        return true;
+    }
+
+    /** Brings the hive's workers to life, one of each kind per check, up to the hive's count. */
+    private void tendWorkers(ServerLevel level) {
+        HivePlan plan = plan();
+        if (plan == null) return;
+        HiveRegistry.Record record = HiveRegistry.get(level).ensure(worldPosition, displayTier());
+        for (HiveWorkers.Kind kind : HiveWorkers.Kind.values()) {
+            prune(level, kind);
+            if (liveWorkers(kind) < HiveWorkers.population(record, kind)) hatch(level, plan, kind);
+        }
+    }
+
+    private void hatch(ServerLevel level, HivePlan plan, HiveWorkers.Kind kind) {
+        EntityType<? extends HiveWorker> type = kind == HiveWorkers.Kind.WEAVER ? ModEntities.WEAVER.get() : ModEntities.FORAGER.get();
+        HiveWorker worker = type.create(level);
+        if (worker == null) return;
+        int room = randomWorkRoom(level.getRandom());
+        if (room < 0) return;
+        BlockPos spot = freeSpot(level, worker, plan.rooms.get(room));
+        if (spot == null) return;
+        worker.moveTo(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5, level.random.nextFloat() * 360f, 0f);
+        worker.finalizeSpawn(level, level.getCurrentDifficultyAt(spot), MobSpawnType.STRUCTURE, null);
+        worker.bindToHive(worldPosition);
+        live(kind).add(worker.getUUID());
+        level.addFreshEntity(worker);
+    }
+
+    /** A random built room workers live in: any but the queen's and the core's. -1 if there is none yet. */
+    public int randomWorkRoom(RandomSource random) {
+        HivePlan plan = plan();
+        if (plan == null) return -1;
+        List<Integer> rooms = new ArrayList<>();
+        for (int code : builtParts()) {
+            if (code <= 0) continue;
+            if (plan.rooms.get(code).type == RoomType.QUEEN_CHAMBER) continue;
+            rooms.add(code);
+        }
+        return rooms.isEmpty() ? -1 : rooms.get(random.nextInt(rooms.size()));
+    }
+
+    @Nullable
+    private static BlockPos freeSpot(ServerLevel level, HiveWorker worker, PlannedRoom room) {
+        if (!level.isLoaded(new BlockPos(room.cx, room.floorY, room.cz))) return null;
+        for (int r = 0; r <= 3; r++) {
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
+                    BlockPos pos = new BlockPos(room.cx + dx, room.floorY, room.cz + dz);
+                    worker.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+                    if (level.noCollision(worker) && !level.getBlockState(pos.below()).isAir()) return pos;
+                }
+            }
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------ worker routes
+
+    /** Waypoints through the hive from one position to another (both inside it). */
+    public List<BlockPos> routeTo(BlockPos from, BlockPos to) {
+        HivePlan plan = plan();
+        if (plan == null) return new ArrayList<>();
+        Set<Integer> built = new HashSet<>(builtParts());
+        int fromRoom = HiveRoutes.nearestRoom(plan, built, from);
+        Integer toPart = HiveRoutes.partAt(plan, built, to);
+        if (toPart == null || toPart >= 0) {
+            return HiveRoutes.between(plan, built, fromRoom, toPart == null ? HiveRoutes.nearestRoom(plan, built, to) : toPart);
+        }
+        PlannedTunnel t = plan.tunnels.get(-toPart - 1);
+        boolean fromA = t.roomB < 0 || HiveRoutes.doorPos(t.doorA).distSqr(to) <= HiveRoutes.doorPos(t.doorB).distSqr(to);
+        int end = fromA ? t.roomA : t.roomB;
+        List<BlockPos> out = HiveRoutes.between(plan, built, fromRoom, end);
+        if (!out.isEmpty()) out.remove(out.size() - 1);
+        List<BlockPos> through = new ArrayList<>();
+        HiveRoutes.walkTunnel(t, fromA, through);
+        for (BlockPos p : through) {
+            out.add(p);
+            if (p.distSqr(to) < 64) break;
+        }
+        return out;
+    }
+
+    /** The hive's built entrances. */
+    public List<PlannedTunnel> entrances() {
+        HivePlan plan = plan();
+        if (plan == null) return new ArrayList<>();
+        return HiveRoutes.entrances(plan, builtSet());
+    }
+
+    /** Waypoints from inside the hive out through an entrance to its mouth. */
+    public List<BlockPos> routeOut(BlockPos from, PlannedTunnel entrance) {
+        HivePlan plan = plan();
+        if (plan == null) return new ArrayList<>();
+        Set<Integer> built = new HashSet<>(builtParts());
+        return HiveRoutes.outThrough(plan, built, HiveRoutes.nearestRoom(plan, built, from), entrance);
+    }
+
+    /** Waypoints from outside the hive in through the entrance nearest to {@code from}, ending in a work room. */
+    public List<BlockPos> routeIn(BlockPos from, RandomSource random) {
+        HivePlan plan = plan();
+        List<PlannedTunnel> entrances = entrances();
+        if (plan == null || entrances.isEmpty()) return new ArrayList<>();
+        PlannedTunnel e = HiveRoutes.nearestEntrance(entrances, from);
+        int room = randomWorkRoom(random);
+        return HiveRoutes.inThrough(plan, new HashSet<>(builtParts()), e, room < 0 ? e.roomA : room);
+    }
+
+    private Set<Integer> builtCache = Set.of();
+    private long builtCacheTick = Long.MIN_VALUE;
+
+    /** The built parts as a set, worked out at most once a tick (workers ask often). */
+    private Set<Integer> builtSet() {
+        long now = level == null ? 0 : level.getGameTime();
+        if (now != builtCacheTick) {
+            builtCache = new HashSet<>(builtParts());
+            builtCacheTick = now;
+        }
+        return builtCache;
+    }
+
+    /** True if the position is inside one of the hive's built rooms or tunnels. */
+    public boolean inside(BlockPos pos) {
+        HivePlan plan = plan();
+        return plan != null && HiveRoutes.partAt(plan, builtSet(), pos) != null;
     }
 
     /** A block of the hive was broken or blown up: its part is repaired first. */

@@ -1,6 +1,8 @@
 {
   "replace": false,
   "values": [
-    "jginfest:hive_queen"
+    "jginfest:hive_queen",
+    "jginfest:weaver",
+    "jginfest:forager"
   ]
 }
