@@ -288,6 +288,62 @@ public final class InfestationConfig {
         };
     }
 
+    // ------------------------------------------------------------------ hive queen
+    static {
+        BUILDER.comment("The hive queen. Changes apply to queens already in the world the next time they load.").push("queen");
+    }
+
+    public static final ModConfigSpec.DoubleValue QUEEN_BASE_HEALTH = BUILDER
+            .comment("Her health in a tier 1 hive (a queen from a spawn egg counts as tier 1).")
+            .defineInRange("baseHealth", 160.0, 1.0, 100000.0);
+
+    public static final ModConfigSpec.DoubleValue QUEEN_HEALTH_PER_TIER = BUILDER
+            .comment("Health she gains for each hive tier above 1.")
+            .defineInRange("healthPerTier", 80.0, 0.0, 100000.0);
+
+    public static final ModConfigSpec.DoubleValue QUEEN_ARMOR = BUILDER
+            .comment("Armor points (a full diamond set is 20; values above 30 are capped by the game).")
+            .defineInRange("armor", 12.0, 0.0, 30.0);
+
+    public static final ModConfigSpec.DoubleValue QUEEN_ARMOR_TOUGHNESS = BUILDER
+            .defineInRange("armorToughness", 4.0, 0.0, 20.0);
+
+    public static final ModConfigSpec.DoubleValue QUEEN_BASE_DAMAGE = BUILDER
+            .comment("Her attack damage in a tier 1 hive. The bite and claw swipe deal this times their multiplier.")
+            .defineInRange("baseDamage", 8.0, 0.0, 10000.0);
+
+    public static final ModConfigSpec.DoubleValue QUEEN_DAMAGE_PER_TIER = BUILDER
+            .comment("Attack damage she gains for each hive tier above 1.")
+            .defineInRange("damagePerTier", 2.0, 0.0, 10000.0);
+
+    public static final ModConfigSpec.DoubleValue QUEEN_BITE_MULTIPLIER = BUILDER
+            .comment("Bite damage as a multiple of her attack damage (single target in front of her).")
+            .defineInRange("biteMultiplier", 1.0, 0.0, 100.0);
+
+    public static final ModConfigSpec.DoubleValue QUEEN_SWIPE_MULTIPLIER = BUILDER
+            .comment("Claw swipe damage as a multiple of her attack damage (hits everything in a wide arc in front).")
+            .defineInRange("swipeMultiplier", 0.8, 0.0, 100.0);
+
+    public static final ModConfigSpec.DoubleValue QUEEN_SPIT_DAMAGE = BUILDER
+            .comment("Damage of an acid spit hit. It does not scale with tier.")
+            .defineInRange("spitDamage", 6.0, 0.0, 10000.0);
+
+    public static final ModConfigSpec.IntValue QUEEN_SPIT_POISON_SECONDS = BUILDER
+            .comment("Seconds of poison an acid spit hit gives. 0 turns the poison off.")
+            .defineInRange("spitPoisonSeconds", 5, 0, 600);
+
+    public static final ModConfigSpec.IntValue QUEEN_SPIT_POISON_LEVEL = BUILDER
+            .comment("Poison level of an acid spit hit (1 = Poison I).")
+            .defineInRange("spitPoisonLevel", 2, 1, 10);
+
+    public static final ModConfigSpec.DoubleValue QUEEN_SPEED = BUILDER
+            .comment("Movement speed (a zombie is 0.23). She is meant to crawl.")
+            .defineInRange("movementSpeed", 0.14, 0.0, 1.0);
+
+    static {
+        BUILDER.pop(); // queen
+    }
+
     static final ModConfigSpec SPEC = BUILDER.build();
 
     private static ModConfigSpec.ConfigValue<List<? extends String>> stringList(String name, List<String> defaults) {

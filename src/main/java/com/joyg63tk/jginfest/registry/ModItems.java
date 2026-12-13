@@ -2,6 +2,7 @@ package com.joyg63tk.jginfest.registry;
 
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Rarity;
+import net.neoforged.neoforge.common.DeferredSpawnEggItem;
 import net.neoforged.neoforge.registries.DeferredItem;
 
 public final class ModItems {
@@ -15,6 +16,16 @@ public final class ModItems {
      */
     public static final DeferredItem<Item> WORKER_PUPA = ModRegistries.ITEMS.registerSimpleItem("worker_pupa",
             new Item.Properties().stacksTo(16).rarity(Rarity.UNCOMMON));
+
+    /**
+     * Dropped by the hive queen. Its powers (calming arthropods while carried, or a one-hour truce when
+     * consumed) are not in yet.
+     */
+    public static final DeferredItem<Item> ROYAL_PHEROMONE_GLAND = ModRegistries.ITEMS.registerSimpleItem("royal_pheromone_gland",
+            new Item.Properties().stacksTo(1).rarity(Rarity.EPIC).fireResistant());
+
+    public static final DeferredItem<DeferredSpawnEggItem> HIVE_QUEEN_SPAWN_EGG = ModRegistries.ITEMS.register("hive_queen_spawn_egg",
+            () -> new DeferredSpawnEggItem(ModEntities.HIVE_QUEEN, 0x5A1F66, 0x9AD42C, new Item.Properties()));
 
     private ModItems() {}
 

@@ -23,6 +23,8 @@ public final class ModCreativeTabs {
                         output.accept(ModItems.WORKER_PUPA.get());
                         output.accept(ModBlocks.HIVE_CORE.get());
                         output.accept(ModBlocks.CORE_CARAPACE.get());
+                        output.accept(ModItems.ROYAL_PHEROMONE_GLAND.get());
+                        output.accept(ModItems.HIVE_QUEEN_SPAWN_EGG.get());
                     })
                     .build());
 

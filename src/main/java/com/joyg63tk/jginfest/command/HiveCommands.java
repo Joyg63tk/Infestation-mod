@@ -106,6 +106,7 @@ public final class HiveCommands {
         HiveRegistry registry = HiveRegistry.get(source.getLevel());
         HiveRegistry.Record r = registry.ensure(p, core.displayTier());
         String sim = (r.discovered ? "discovered" : "undiscovered (dormant)")
+                + ", queen " + core.queenStatus()
                 + (HiveAwake.isAwake(source.getLevel(), p) ? ", awake" : ", asleep")
                 + ", growth " + String.format("%.1f", r.growth / 24000.0) + " days"
                 + ", " + r.attackers.size() + " attackers remembered"
