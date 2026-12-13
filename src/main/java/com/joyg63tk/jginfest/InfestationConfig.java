@@ -73,9 +73,9 @@ public final class InfestationConfig {
             .defineInRange("tunnelCobwebChance", 0.05, 0.0, 1.0);
 
     public static final ModConfigSpec.DoubleValue REPAIR_RATE = BUILDER
-            .comment("How fast a hive patches holes in its walls, floors and ceilings: 1 is normal, 0 turns repair off.",
-                    "At 1 a hive places 2, 3, 4 or 6 resin blocks a second at tiers 1 to 4. Repairs always use resin,",
-                    "never the ores or Nether blocks the hive was built with.")
+            .comment("How fast a hive's Weavers patch holes in its walls, floors and ceilings: 1 is normal, 0 turns repair off.",
+                    "At 1 a Weaver sets one block every weaverBuildTicks once it reaches a hole; a hive with no Weavers",
+                    "left does not repair. Repairs always use resin, never the ores or Nether blocks the hive was built with.")
             .defineInRange("repairRate", 1.0, 0.0, 10.0);
 
     public static final ModConfigSpec.BooleanValue CLOSE_DOORS = BUILDER
