@@ -28,6 +28,7 @@ public class InfestationClient {
         event.registerEntityRenderer(ModEntities.HIVE_QUEEN.get(), HiveQueenRenderer::new);
         event.registerEntityRenderer(ModEntities.WEAVER.get(), ctx -> new HiveWorkerRenderer<>(ctx, "weaver", 0.4f));
         event.registerEntityRenderer(ModEntities.FORAGER.get(), ctx -> new HiveWorkerRenderer<>(ctx, "forager", 0.4f));
+        event.registerEntityRenderer(ModEntities.CORPSE_BEETLE.get(), CorpseBeetleRenderer::new);
         // The acid spit is drawn with particles only.
         event.registerEntityRenderer(ModEntities.ACID_SPIT.get(), NoopRenderer::new);
     }

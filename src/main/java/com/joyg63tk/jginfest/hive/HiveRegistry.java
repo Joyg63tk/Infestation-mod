@@ -52,10 +52,10 @@ public final class HiveRegistry extends SavedData {
         /** The hive's structures, by heart position. */
         public final Map<BlockPos, Infrastructure> infrastructure = new LinkedHashMap<>();
         /**
-         * Worker population: how many Weavers and Foragers the hive has, alive in the world or waiting in the
-         * hive while it is not loaded. -1 until first set (a new hive starts with a full brood).
+         * Population: how many Weavers, Foragers and Corpse Beetles the hive has, alive in the world or waiting
+         * in the hive while it is not loaded. -1 until first set (a new hive starts with a full brood).
          */
-        public int weavers = -1, foragers = -1;
+        public int weavers = -1, foragers = -1, corpseBeetles = -1;
         /** Hive time banked towards the queen's next replacement worker, in ticks. */
         public long brood;
 
@@ -227,6 +227,7 @@ public final class HiveRegistry extends SavedData {
             t.put("Infrastructure", infra);
             t.putInt("Weavers", r.weavers);
             t.putInt("Foragers", r.foragers);
+            t.putInt("CorpseBeetles", r.corpseBeetles);
             t.putLong("Brood", r.brood);
             list.add(t);
         }
@@ -264,6 +265,7 @@ public final class HiveRegistry extends SavedData {
             }
             r.weavers = t.contains("Weavers") ? t.getInt("Weavers") : -1;
             r.foragers = t.contains("Foragers") ? t.getInt("Foragers") : -1;
+            r.corpseBeetles = t.contains("CorpseBeetles") ? t.getInt("CorpseBeetles") : -1;
             r.brood = t.getLong("Brood");
             registry.hives.put(r.core, r);
         }

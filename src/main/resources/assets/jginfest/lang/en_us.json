@@ -41,5 +41,7 @@
   "entity.jginfest.weaver": "Weaver",
   "entity.jginfest.forager": "Forager",
   "item.jginfest.weaver_spawn_egg": "Weaver Spawn Egg",
-  "item.jginfest.forager_spawn_egg": "Forager Spawn Egg"
+  "item.jginfest.forager_spawn_egg": "Forager Spawn Egg",
+  "entity.jginfest.corpse_beetle": "Corpse Beetle",
+  "item.jginfest.corpse_beetle_spawn_egg": "Corpse Beetle Spawn Egg"
 }

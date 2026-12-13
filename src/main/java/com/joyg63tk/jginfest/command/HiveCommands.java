@@ -115,7 +115,9 @@ public final class HiveCommands {
                 + ", workers " + HiveWorkers.population(r, HiveWorkers.Kind.WEAVER) + "/" + HiveWorkers.wanted(HiveWorkers.Kind.WEAVER, r.tier) + " weavers "
                 + "(" + core.liveWorkers(HiveWorkers.Kind.WEAVER) + " out), "
                 + HiveWorkers.population(r, HiveWorkers.Kind.FORAGER) + "/" + HiveWorkers.wanted(HiveWorkers.Kind.FORAGER, r.tier) + " foragers "
-                + "(" + core.liveWorkers(HiveWorkers.Kind.FORAGER) + " out), " + core.repairJobs() + " repair jobs"
+                + "(" + core.liveWorkers(HiveWorkers.Kind.FORAGER) + " out), "
+                + HiveWorkers.population(r, HiveWorkers.Kind.CORPSE_BEETLE) + "/" + HiveWorkers.wanted(HiveWorkers.Kind.CORPSE_BEETLE, r.tier) + " corpse beetles "
+                + "(" + core.liveWorkers(HiveWorkers.Kind.CORPSE_BEETLE) + " out), " + core.repairJobs() + " repair jobs"
                 + infrastructure(r, registry.clock());
         source.sendSuccess(() -> Component.literal("Hive core at " + p.getX() + " " + p.getY() + " " + p.getZ()
                 + ": tier " + core.displayTier() + (core.hasEndCity() ? " (" + core.cityStatus() + ")" : "") + ", " + planned + ", " + core.queued() + " parts queued; " + sim

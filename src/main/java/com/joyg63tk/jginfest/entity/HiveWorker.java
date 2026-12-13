@@ -2,11 +2,7 @@ package com.joyg63tk.jginfest.entity;
 
 import com.joyg63tk.jginfest.InfestationConfig;
 import com.joyg63tk.jginfest.block.entity.HiveCoreBlockEntity;
-import com.joyg63tk.jginfest.entity.ai.HiveWalkNodeEvaluator;
-import com.joyg63tk.jginfest.hive.HiveAwake;
 import com.joyg63tk.jginfest.hive.HiveWorkers;
-import com.joyg63tk.jginfest.registry.ModItems;
-import com.joyg63tk.jginfest.registry.ModTags;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.nbt.CompoundTag;
@@ -16,10 +12,8 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -34,14 +28,11 @@ import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.PanicGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
-import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
-import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.pathfinder.PathFinder;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -52,7 +43,6 @@ import software.bernie.geckolib.animation.AnimationController;
 import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
-import java.util.Set;
 
 /**
  * A hive's worker: small, never fights, runs from players. Workers are the hive's population brought to life:
@@ -63,7 +53,7 @@ import java.util.Set;
  * floors, lava and fire blocks, though fire from a player's weapon still burns them. A player carrying a
  * Royal Pheromone Gland does not scare them, so they keep working around that player.
  */
-public abstract class HiveWorker extends PathfinderMob implements GeoEntity, HiveBound {
+public abstract class HiveWorker extends PathfinderMob implements GeoEntity, HiveDweller {
     private static final EntityDataAccessor<Boolean> WORKING = SynchedEntityData.defineId(HiveWorker.class, EntityDataSerializers.BOOLEAN);
     /** What the worker carries, for the model: 0 nothing; the meaning of other values is up to the kind. */
     private static final EntityDataAccessor<Integer> CARGO = SynchedEntityData.defineId(HiveWorker.class, EntityDataSerializers.INT);
@@ -92,6 +82,7 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
         setPathfindingMalus(PathType.DANGER_FIRE, 0f);
     }
 
+    @Override
     public abstract HiveWorkers.Kind kind();
 
     public static AttributeSupplier.Builder createWorkerAttributes() {
@@ -159,6 +150,7 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
     // ------------------------------------------------------------------ hive link
 
     /** Makes this worker one of the hive's; called by the core when it hatches the worker. */
+    @Override
     public void bindToHive(BlockPos core) {
         this.hiveCore = core.immutable();
         this.adopted = true;
@@ -182,27 +174,12 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
     /** A Weaver called out to a rebuild site; other workers ignore it. */
     public void sendOnErrand(BlockPos site) {}
 
-    /**
-     * Keeps the worker in step with its hive: a worker whose hive is asleep or unloaded goes back inside (it
-     * is removed, not killed), and one whose hive was destroyed is left on its own.
-     */
     private void checkHive(ServerLevel level) {
-        if (hiveCore == null) return;
-        if (!level.isLoaded(hiveCore)) {
-            discard();
-            return;
-        }
-        if (!(level.getBlockEntity(hiveCore) instanceof HiveCoreBlockEntity core)) {
-            hiveCore = null; // the hive was eradicated: its workers scatter
-            return;
-        }
-        if (!HiveAwake.isAwake(level, hiveCore)) {
-            discard();
-            return;
-        }
-        if (!adopted) {
-            if (core.adopt(level, this)) adopted = true;
-            else discard();
+        switch (HiveMobs.checkHive(level, this, hiveCore, adopted)) {
+            case ADOPTED -> adopted = true;
+            case GO_INSIDE -> discard();
+            case ORPHANED -> hiveCore = null; // the hive was eradicated: its workers scatter
+            case STAY -> {}
         }
     }
 
@@ -216,14 +193,7 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
 
     @Override
     protected PathNavigation createNavigation(Level level) {
-        return new GroundPathNavigation(this, level) {
-            @Override
-            protected PathFinder createPathFinder(int maxVisitedNodes) {
-                this.nodeEvaluator = new HiveWalkNodeEvaluator();
-                this.nodeEvaluator.setCanPassDoors(true);
-                return new PathFinder(this.nodeEvaluator, maxVisitedNodes);
-            }
-        };
+        return HiveMobs.navigation(this, level);
     }
 
     @Override
@@ -245,8 +215,7 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
 
     /** Players make workers flee, unless they carry a Royal Pheromone Gland (or are in creative or spectator). */
     public static boolean scaresWorkers(LivingEntity entity) {
-        if (!(entity instanceof Player player) || player.isCreative() || player.isSpectator()) return false;
-        return !player.getInventory().hasAnyOf(Set.of(ModItems.ROYAL_PHEROMONE_GLAND.get()));
+        return HiveMobs.isIntruder(entity);
     }
 
     @Override
@@ -264,10 +233,7 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
 
     /** A hurt worker calls for help: hostile hive members nearby turn on the attacker. */
     private void raiseAlarm(Player attacker) {
-        for (Mob mob : level().getEntitiesOfClass(Mob.class, getBoundingBox().inflate(ALARM_RANGE),
-                m -> m != this && m instanceof Enemy && m.getType().is(ModTags.HIVE_MEMBERS) && m.getTarget() == null)) {
-            mob.setTarget(attacker);
-        }
+        HiveMobs.raiseAlarm(this, attacker, ALARM_RANGE);
     }
 
     // ------------------------------------------------------------------ hazards
@@ -275,19 +241,14 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
     /** The hive's own hazards don't hurt arthropods: magma floors, lava and fire blocks. */
     @Override
     public boolean isInvulnerableTo(DamageSource source) {
-        if (source.is(DamageTypes.HOT_FLOOR) || source.is(DamageTypes.LAVA) || source.is(DamageTypes.IN_FIRE)
-                || source.is(DamageTypes.CAMPFIRE)) return true;
+        if (HiveMobs.isHiveHazard(source)) return true;
         return super.isInvulnerableTo(source);
     }
 
     @Override
     public void baseTick() {
         super.baseTick();
-        // Lava and fire blocks don't set a worker alight; a player's fire (Fire Aspect, Flame) still does.
-        if (!level().isClientSide && getRemainingFireTicks() > 0 && (isInLava()
-                || level().getBlockStatesIfLoaded(getBoundingBox()).anyMatch(s -> s.is(BlockTags.FIRE)))) {
-            clearFire();
-        }
+        HiveMobs.clearHiveFire(this);
     }
 
     @Override

@@ -5,6 +5,7 @@ import com.joyg63tk.jginfest.InfestationConfig;
 import com.joyg63tk.jginfest.block.HiveWallBlock;
 import com.joyg63tk.jginfest.block.InfrastructureHeartBlock;
 import com.joyg63tk.jginfest.entity.HiveQueen;
+import com.joyg63tk.jginfest.entity.HiveDweller;
 import com.joyg63tk.jginfest.entity.HiveWorker;
 import com.joyg63tk.jginfest.registry.ModEntities;
 import com.joyg63tk.jginfest.hive.HiveAwake;
@@ -30,7 +31,10 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.util.RandomSource;
 import net.minecraft.resources.ResourceKey;
@@ -1041,46 +1045,53 @@ public class HiveCoreBlockEntity extends BlockEntity {
     }
 
     private void prune(ServerLevel level, HiveWorkers.Kind kind) {
-        live(kind).removeIf(id -> !(level.getEntity(id) instanceof HiveWorker w) || !w.isAlive());
+        live(kind).removeIf(id -> !(level.getEntity(id) instanceof HiveDweller d) || !((Entity) d).isAlive());
     }
 
     /**
-     * A worker of this hive loaded with its chunk: it may stay if the hive has room for it in its count,
-     * otherwise it was already replaced and leaves (it returns to the hive's count, not dies).
+     * A worker or soldier of this hive loaded with its chunk: it may stay if the hive has room for it in its
+     * count, otherwise it was already replaced and leaves (it returns to the hive's count, not dies).
      */
-    public boolean adopt(ServerLevel level, HiveWorker worker) {
+    public boolean adopt(ServerLevel level, Mob mob) {
+        if (!(mob instanceof HiveDweller dweller)) return false;
         HiveRegistry.Record record = HiveRegistry.get(level).find(worldPosition);
         if (record == null) return false;
-        Set<UUID> set = live(worker.kind());
-        if (set.contains(worker.getUUID())) return true;
-        prune(level, worker.kind());
-        if (set.size() >= HiveWorkers.population(record, worker.kind())) return false;
-        set.add(worker.getUUID());
+        Set<UUID> set = live(dweller.kind());
+        if (set.contains(mob.getUUID())) return true;
+        prune(level, dweller.kind());
+        if (set.size() >= HiveWorkers.population(record, dweller.kind())) return false;
+        set.add(mob.getUUID());
         return true;
     }
 
-    /** Brings the hive's workers to life, one of each kind per check, up to the hive's count. */
+    /** Brings the hive's workers and soldiers to life, one of each kind per check, up to the hive's count. */
     private void tendWorkers(ServerLevel level) {
         HivePlan plan = plan();
         if (plan == null) return;
         HiveRegistry.Record record = HiveRegistry.get(level).ensure(worldPosition, displayTier());
         for (HiveWorkers.Kind kind : HiveWorkers.Kind.values()) {
             prune(level, kind);
+            // Soldiers are monsters: on Peaceful they would vanish as soon as they hatched.
+            if (kind == HiveWorkers.Kind.CORPSE_BEETLE && level.getDifficulty() == Difficulty.PEACEFUL) continue;
             if (liveWorkers(kind) < HiveWorkers.population(record, kind)) hatch(level, plan, kind);
         }
     }
 
     private void hatch(ServerLevel level, HivePlan plan, HiveWorkers.Kind kind) {
-        EntityType<? extends HiveWorker> type = kind == HiveWorkers.Kind.WEAVER ? ModEntities.WEAVER.get() : ModEntities.FORAGER.get();
-        HiveWorker worker = type.create(level);
-        if (worker == null) return;
+        EntityType<? extends Mob> type = switch (kind) {
+            case WEAVER -> ModEntities.WEAVER.get();
+            case FORAGER -> ModEntities.FORAGER.get();
+            case CORPSE_BEETLE -> ModEntities.CORPSE_BEETLE.get();
+        };
+        Mob worker = type.create(level);
+        if (!(worker instanceof HiveDweller dweller)) return;
         int room = randomWorkRoom(level.getRandom());
         if (room < 0) return;
         BlockPos spot = freeSpot(level, worker, plan.rooms.get(room));
         if (spot == null) return;
         worker.moveTo(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5, level.random.nextFloat() * 360f, 0f);
         worker.finalizeSpawn(level, level.getCurrentDifficultyAt(spot), MobSpawnType.STRUCTURE, null);
-        worker.bindToHive(worldPosition);
+        dweller.bindToHive(worldPosition);
         live(kind).add(worker.getUUID());
         level.addFreshEntity(worker);
     }
@@ -1099,7 +1110,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
     }
 
     @Nullable
-    private static BlockPos freeSpot(ServerLevel level, HiveWorker worker, PlannedRoom room) {
+    private static BlockPos freeSpot(ServerLevel level, Mob worker, PlannedRoom room) {
         if (!level.isLoaded(new BlockPos(room.cx, room.floorY, room.cz))) return null;
         for (int r = 0; r <= 3; r++) {
             for (int dx = -r; dx <= r; dx++) {
