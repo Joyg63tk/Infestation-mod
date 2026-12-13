@@ -12,7 +12,7 @@ import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
 
 /**
  * Draws a worker from geo/entity/&lt;name&gt;.geo.json with textures/entity/&lt;name&gt;.png and its glowmask. What it
- * carries is shown or hidden by bone: a Weaver's "resin_glob", a Forager's "cargo_leaf" and "cargo_crop".
+ * carries is shown or hidden by bone: a Weaver's "resin_glob", a Forager's "cargo_leaf" (greens) and "cargo_crop".
  */
 public class HiveWorkerRenderer<T extends HiveWorker> extends GeoEntityRenderer<T> {
     public HiveWorkerRenderer(EntityRendererProvider.Context context, String name, float shadow) {

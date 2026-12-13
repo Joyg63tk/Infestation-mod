@@ -32,8 +32,8 @@ import java.util.EnumSet;
 import java.util.List;
 
 /**
- * The hive's food gatherer. By day it walks out of an entrance, finds leaves, grass, flowers, ripe crops or
- * berries within forageRadius of the mouth, cuts a piece, and carries it home over its back where anyone can
+ * The hive's food gatherer, part ant, part crab, part spider. By day it walks out of an entrance, finds leaves, grass, flowers, ripe crops or
+ * berries within forageRadius of the mouth, cuts a piece with its big claw, and carries it home in its pincers where anyone can
  * see it. The hive's growth runs on its Foragers (see {@link HiveWorkers#foodFactor}); following one home
  * is the easiest way to find a hive.
  * <p>

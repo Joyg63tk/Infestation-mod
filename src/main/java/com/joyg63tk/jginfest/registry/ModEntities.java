@@ -35,7 +35,7 @@ public final class ModEntities {
     /** Worker that gathers food for the hive. */
     public static final DeferredHolder<EntityType<?>, EntityType<Forager>> FORAGER = ModRegistries.ENTITY_TYPES.register("forager",
             () -> EntityType.Builder.of(Forager::new, MobCategory.MISC)
-                    .sized(0.9f, 0.7f)
+                    .sized(1.1f, 0.8f)
                     .eyeHeight(0.5f)
                     .clientTrackingRange(8)
                     .build(Infestation.id("forager").toString()));
