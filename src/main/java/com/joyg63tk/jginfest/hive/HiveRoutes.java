@@ -1,6 +1,7 @@
 package com.joyg63tk.jginfest.hive;
 
 import com.joyg63tk.jginfest.hive.plan.Door;
+import com.joyg63tk.jginfest.hive.plan.HiveGeometry;
 import com.joyg63tk.jginfest.hive.plan.HivePlan;
 import com.joyg63tk.jginfest.hive.plan.PlannedRoom;
 import com.joyg63tk.jginfest.hive.plan.PlannedTunnel;
@@ -51,14 +52,34 @@ public final class HiveRoutes {
                 a * t.doorA.z() + b * t.ctrlZ + c * t.doorB.z() + 0.5);
     }
 
-    /** Adds the waypoints through a tunnel, door to door, in the direction walked. */
+    /**
+     * Adds the waypoints through a tunnel, door to door, in the direction walked. They lie on the tunnel's own
+     * centre line (with its stubs out of each door, and the ramps and landing of a switchback), so every one
+     * stands in the open tunnel and never inside its walls.
+     */
     public static void walkTunnel(PlannedTunnel t, boolean aToB, List<BlockPos> out) {
-        double length = Math.sqrt(doorPos(t.doorA).distSqr(doorPos(t.doorB)));
-        int steps = Math.max(1, (int) Math.ceil(length / STEP));
-        for (int i = 0; i <= steps; i++) {
-            double s = i / (double) steps;
-            out.add(tunnelPoint(t, aToB ? s : 1 - s));
+        List<double[]> path = HiveGeometry.mainPath(t);
+        double[] along = new double[path.size()];
+        for (int i = 1; i < path.size(); i++) {
+            double[] p = path.get(i - 1), q = path.get(i);
+            along[i] = along[i - 1] + Math.sqrt((q[0] - p[0]) * (q[0] - p[0]) + (q[1] - p[1]) * (q[1] - p[1]) + (q[2] - p[2]) * (q[2] - p[2]));
         }
+        double total = along[along.length - 1];
+        int steps = Math.max(1, (int) Math.ceil(total / STEP));
+        for (int i = 0; i <= steps; i++) {
+            double wanted = total * i / steps;
+            int k = indexAt(along, aToB ? wanted : total - wanted);
+            double[] p = path.get(k);
+            double s = total > 0 ? along[k] / total : 1;
+            // An entrance's mouth is planned on the top ground block; walkers stand one above it.
+            out.add(BlockPos.containing(p[0], p[1] + (t.entrance ? s : 0) + 0.5, p[2]));
+        }
+    }
+
+    /** The first sample at or past {@code wanted} along the path. */
+    private static int indexAt(double[] along, double wanted) {
+        for (int i = 0; i < along.length; i++) if (along[i] >= wanted - 1e-9) return i;
+        return along.length - 1;
     }
 
     /** Where a worker stands in the middle of a room. */
