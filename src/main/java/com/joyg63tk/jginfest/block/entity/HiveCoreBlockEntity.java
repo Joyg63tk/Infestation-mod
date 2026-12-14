@@ -1082,18 +1082,42 @@ public class HiveCoreBlockEntity extends BlockEntity {
             case WEAVER -> ModEntities.WEAVER.get();
             case FORAGER -> ModEntities.FORAGER.get();
             case CORPSE_BEETLE -> ModEntities.CORPSE_BEETLE.get();
+            case GRAZER -> ModEntities.GRAZER.get();
+            case REPLETE -> ModEntities.REPLETE.get();
         };
+        // Livestock only hatches into its own room (a grazer pen, a scavenger stash) once the hive has built one.
+        RoomType homeType = kind.homeRoom();
+        int room = homeType == null ? randomWorkRoom(level.getRandom()) : randomRoomOf(homeType, level.getRandom());
+        if (room < 0) return;
         Mob worker = type.create(level);
         if (!(worker instanceof HiveDweller dweller)) return;
-        int room = randomWorkRoom(level.getRandom());
-        if (room < 0) return;
-        BlockPos spot = freeSpot(level, worker, plan.rooms.get(room));
+        PlannedRoom home = plan.rooms.get(room);
+        BlockPos spot = freeSpot(level, worker, home);
         if (spot == null) return;
         worker.moveTo(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5, level.random.nextFloat() * 360f, 0f);
         worker.finalizeSpawn(level, level.getCurrentDifficultyAt(spot), MobSpawnType.STRUCTURE, null);
         dweller.bindToHive(worldPosition);
+        if (homeType != null && worker instanceof HiveWorker hw) {
+            hw.setHome(new BlockPos(home.cx, home.floorY, home.cz), Math.max(2, Math.min(home.innerWidth, home.innerDepth) / 2 - 1));
+        }
         live(kind).add(worker.getUUID());
         level.addFreshEntity(worker);
+    }
+
+    /** A hive member left the hive for good (a Grazer led away): it no longer counts among those out in the world. */
+    public void forget(HiveWorkers.Kind kind, UUID id) {
+        live(kind).remove(id);
+    }
+
+    /** A random built room of the given type, or -1 if the hive has none yet. */
+    public int randomRoomOf(RoomType type, RandomSource random) {
+        HivePlan plan = plan();
+        if (plan == null) return -1;
+        List<Integer> rooms = new ArrayList<>();
+        for (int code : builtParts()) {
+            if (code > 0 && plan.rooms.get(code).type == type) rooms.add(code);
+        }
+        return rooms.isEmpty() ? -1 : rooms.get(random.nextInt(rooms.size()));
     }
 
     /** A random built room workers live in: any but the queen's and the core's. -1 if there is none yet. */

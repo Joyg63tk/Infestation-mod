@@ -43,5 +43,11 @@
   "item.jginfest.weaver_spawn_egg": "Weaver Spawn Egg",
   "item.jginfest.forager_spawn_egg": "Forager Spawn Egg",
   "entity.jginfest.corpse_beetle": "Corpse Beetle",
-  "item.jginfest.corpse_beetle_spawn_egg": "Corpse Beetle Spawn Egg"
+  "item.jginfest.corpse_beetle_spawn_egg": "Corpse Beetle Spawn Egg",
+  "entity.jginfest.grazer": "Grazer",
+  "entity.jginfest.replete": "Replete",
+  "item.jginfest.grazer_spawn_egg": "Grazer Spawn Egg",
+  "item.jginfest.replete_spawn_egg": "Replete Spawn Egg",
+  "item.jginfest.honeydew_bottle": "Honeydew Bottle",
+  "block.jginfest.pupa_egg": "Pupa Egg"
 }

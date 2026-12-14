@@ -117,7 +117,11 @@ public final class HiveCommands {
                 + HiveWorkers.population(r, HiveWorkers.Kind.FORAGER) + "/" + HiveWorkers.wanted(HiveWorkers.Kind.FORAGER, r.tier) + " foragers "
                 + "(" + core.liveWorkers(HiveWorkers.Kind.FORAGER) + " out), "
                 + HiveWorkers.population(r, HiveWorkers.Kind.CORPSE_BEETLE) + "/" + HiveWorkers.wanted(HiveWorkers.Kind.CORPSE_BEETLE, r.tier) + " corpse beetles "
-                + "(" + core.liveWorkers(HiveWorkers.Kind.CORPSE_BEETLE) + " out), " + core.repairJobs() + " repair jobs"
+                + "(" + core.liveWorkers(HiveWorkers.Kind.CORPSE_BEETLE) + " out), "
+                + HiveWorkers.population(r, HiveWorkers.Kind.GRAZER) + "/" + HiveWorkers.wanted(HiveWorkers.Kind.GRAZER, r.tier) + " grazers "
+                + "(" + core.liveWorkers(HiveWorkers.Kind.GRAZER) + " out), "
+                + HiveWorkers.population(r, HiveWorkers.Kind.REPLETE) + "/" + HiveWorkers.wanted(HiveWorkers.Kind.REPLETE, r.tier) + " repletes "
+                + "(" + core.liveWorkers(HiveWorkers.Kind.REPLETE) + " out), " + core.repairJobs() + " repair jobs"
                 + infrastructure(r, registry.clock());
         source.sendSuccess(() -> Component.literal("Hive core at " + p.getX() + " " + p.getY() + " " + p.getZ()
                 + ": tier " + core.displayTier() + (core.hasEndCity() ? " (" + core.cityStatus() + ")" : "") + ", " + planned + ", " + core.queued() + " parts queued; " + sim

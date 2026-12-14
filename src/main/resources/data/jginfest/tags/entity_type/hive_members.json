@@ -4,6 +4,8 @@
     "jginfest:hive_queen",
     "jginfest:weaver",
     "jginfest:forager",
-    "jginfest:corpse_beetle"
+    "jginfest:corpse_beetle",
+    "jginfest:grazer",
+    "jginfest:replete"
   ]
 }

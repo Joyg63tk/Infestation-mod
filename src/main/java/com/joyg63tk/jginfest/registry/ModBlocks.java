@@ -6,6 +6,7 @@ import com.joyg63tk.jginfest.block.HiveDoorBlock;
 import com.joyg63tk.jginfest.block.HiveEggBlock;
 import com.joyg63tk.jginfest.block.HiveWallBlock;
 import com.joyg63tk.jginfest.block.InfrastructureHeartBlock;
+import com.joyg63tk.jginfest.block.PupaEggBlock;
 import com.joyg63tk.jginfest.block.ResinCocoonBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
@@ -46,6 +47,10 @@ public final class ModBlocks {
                     .isViewBlocking((s, l, p) -> !s.getValue(HiveDoorBlock.OPEN)).pushReaction(PushReaction.BLOCK)));
     public static final DeferredBlock<HiveEggBlock> HIVE_EGG = ModRegistries.BLOCKS.register("hive_egg",
             () -> new HiveEggBlock(hive(MapColor.COLOR_LIGHT_GREEN).strength(0.3f).sound(SoundType.FROGSPAWN)
+                    .lightLevel(state -> 4).noOcclusion().pushReaction(PushReaction.DESTROY)));
+    /** Egg laid from a Worker Pupa next to a passive arthropod; hatches into that kind. No item. */
+    public static final DeferredBlock<PupaEggBlock> PUPA_EGG = ModRegistries.BLOCKS.register("pupa_egg",
+            () -> new PupaEggBlock(hive(MapColor.COLOR_LIGHT_GREEN).strength(0.3f).sound(SoundType.FROGSPAWN)
                     .lightLevel(state -> 4).noOcclusion().pushReaction(PushReaction.DESTROY)));
     /** Silk container. Breaking it spills everything inside. */
     public static final DeferredBlock<ResinCocoonBlock> RESIN_COCOON = ModRegistries.BLOCKS.register("resin_cocoon",

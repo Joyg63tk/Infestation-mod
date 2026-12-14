@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "kind=weaver": {
+      "model": "jginfest:block/hive_egg"
+    },
+    "kind=forager": {
+      "model": "jginfest:block/hive_egg"
+    },
+    "kind=grazer": {
+      "model": "jginfest:block/hive_egg"
+    },
+    "kind=replete": {
+      "model": "jginfest:block/hive_egg"
+    }
+  }
+}

@@ -369,6 +369,11 @@ public final class InfestationConfig {
                     "With every Forager alive it grows at full speed; each Forager lost slows it down.")
             .defineInRange("foodBaseline", 0.3, 0.0, 1.0);
 
+    public static final ModConfigSpec.DoubleValue PUPA_HATCH_MINUTES = BUILDER
+            .comment("Minutes a pupa egg takes to hatch. A player lays one by using a Worker Pupa on a passive arthropod",
+                    "(Weaver, Forager, Grazer, Replete); it hatches into that kind. Hive arthropods cannot be bred any other way.")
+            .defineInRange("pupaHatchMinutes", 2.0, 0.05, 1000.0);
+
     public static final ModConfigSpec.IntValue FLEE_DISTANCE = BUILDER
             .comment("Workers run from players closer than this many blocks.")
             .defineInRange("fleeDistance", 6, 0, 32);
@@ -474,6 +479,104 @@ public final class InfestationConfig {
 
     static {
         BUILDER.pop(); // corpse_beetle
+    }
+
+    // ------------------------------------------------------------------ grazer (livestock)
+    static {
+        BUILDER.comment("Grazers: the hive's livestock, flat aphids that live in grazer pens (tier 2 and up) and bead honeydew from",
+                "their tail tubes. A player can fill a glass bottle from a Grazer with a full bead. Foragers milk them too:",
+                "losing a hive's Grazers slows its growth. Like workers they never fight and flee players without a Royal",
+                "Pheromone Gland. Such a player can lure one with its food or put it on a lead; once it is led far enough from",
+                "its pen it leaves the hive for good. Stat changes apply to Grazers already in the world the next time they load.")
+                .push("grazer");
+    }
+
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> GRAZERS_PER_TIER = BUILDER
+            .comment("Grazers a hive keeps at tiers 1 to 4, before the hive size multiplier. Tier 5 uses the tier 4 value.",
+                    "They only hatch once the hive has built a grazer pen.")
+            .defineList("perTier", List.of(0, 2, 4, 6), () -> 0, o -> o instanceof Integer i && i >= 0 && i <= 200);
+
+    public static final ModConfigSpec.DoubleValue GRAZER_HEALTH = BUILDER
+            .defineInRange("health", 16.0, 1.0, 10000.0);
+
+    public static final ModConfigSpec.DoubleValue GRAZER_ARMOR = BUILDER
+            .defineInRange("armor", 2.0, 0.0, 30.0);
+
+    public static final ModConfigSpec.DoubleValue GRAZER_SPEED = BUILDER
+            .comment("Movement speed (a cow is 0.2).")
+            .defineInRange("speed", 0.18, 0.0, 1.0);
+
+    public static final ModConfigSpec.DoubleValue GRAZER_HONEYDEW_MINUTES = BUILDER
+            .comment("Minutes a Grazer takes to bead honeydew again after it was bottled.")
+            .defineInRange("honeydewMinutes", 5.0, 0.05, 1000.0);
+
+    public static final ModConfigSpec.DoubleValue GRAZER_FOOD_SHARE = BUILDER
+            .comment("Share of the food Foragers bring in that is honeydew from the hive's Grazers. With no Grazers left a",
+                    "hive that should have them loses this share of its Forager food.")
+            .defineInRange("foodShare", 0.25, 0.0, 1.0);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> GRAZER_TEMPT_ITEMS = BUILDER
+            .comment("Items a Grazer follows (only from a player it does not flee). Item ids or item tags (#minecraft:flowers).")
+            .defineListAllowEmpty("temptItems", List.of("minecraft:moss_block", "minecraft:warped_roots", "minecraft:crimson_roots",
+                    "minecraft:sweet_berries"), () -> "", o -> o instanceof String);
+
+    public static final ModConfigSpec.IntValue GRAZER_LEAVE_DISTANCE = BUILDER
+            .comment("A Grazer lured or led this many blocks from its pen leaves its hive and stays where it is taken.")
+            .defineInRange("leaveDistance", 24, 4, 256);
+
+    static {
+        BUILDER.pop(); // grazer
+    }
+
+    // ------------------------------------------------------------------ replete (trader)
+    static {
+        BUILDER.comment("Repletes: living storage. Fleshy barnacle-shaped honeypot arthropods that crawl about the hive's scavenger",
+                "stashes (tier 2 and up). Hand one an accepted item and it brings up something from its crop in return.",
+                "They never fight and are too slow to run. Stat changes apply to Repletes already in the world the next time they load.")
+                .push("replete");
+    }
+
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> REPLETES_PER_TIER = BUILDER
+            .comment("Repletes a hive keeps at tiers 1 to 4, before the hive size multiplier. Tier 5 uses the tier 4 value.",
+                    "They only hatch once the hive has built a scavenger stash.")
+            .defineList("perTier", List.of(0, 1, 2, 3), () -> 0, o -> o instanceof Integer i && i >= 0 && i <= 200);
+
+    public static final ModConfigSpec.DoubleValue REPLETE_HEALTH = BUILDER
+            .defineInRange("health", 20.0, 1.0, 10000.0);
+
+    public static final ModConfigSpec.DoubleValue REPLETE_ARMOR = BUILDER
+            .defineInRange("armor", 0.0, 0.0, 30.0);
+
+    public static final ModConfigSpec.DoubleValue REPLETE_SPEED = BUILDER
+            .comment("Movement speed. Repletes drag themselves along slowly.")
+            .defineInRange("speed", 0.07, 0.0, 1.0);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> REPLETE_TRADE_INPUTS = BUILDER
+            .comment("What a Replete accepts as payment, as 'id,count' entries: an item id or an item tag (#c:ingots/gold),",
+                    "and how many of it one trade takes (default 1). Ids from other mods work; unknown ids are skipped.")
+            .defineListAllowEmpty("tradeInputs", List.of("minecraft:gold_ingot,1"), () -> "", o -> o instanceof String);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> REPLETE_TRADE_OUTPUTS = BUILDER
+            .comment("What a Replete gives back, as 'id,weight,min,max' entries like the structure loot lists: an item or block",
+                    "id or a tag, its weight, and the stack size range. One trade rolls tradeRolls entries.")
+            .defineListAllowEmpty("tradeOutputs", List.of(
+                    "minecraft:ender_pearl,10,2,4", "minecraft:string,20,3,9", "minecraft:quartz,20,5,12",
+                    "minecraft:iron_nugget,10,10,36", "minecraft:obsidian,40,1,1", "minecraft:crying_obsidian,40,1,3",
+                    "minecraft:fire_charge,40,1,1", "minecraft:leather,40,2,4", "minecraft:soul_sand,40,2,8",
+                    "minecraft:nether_brick,40,2,8", "minecraft:spectral_arrow,40,6,12", "minecraft:gravel,40,8,16",
+                    "minecraft:blackstone,40,8,16", "minecraft:magma_cream,20,1,3", "minecraft:glowstone_dust,20,2,6"),
+                    () -> "", o -> o instanceof String);
+
+    public static final ModConfigSpec.IntValue REPLETE_TRADE_ROLLS = BUILDER
+            .comment("How many tradeOutputs entries one trade gives.")
+            .defineInRange("tradeRolls", 1, 1, 16);
+
+    public static final ModConfigSpec.IntValue REPLETE_DEATH_ROLLS = BUILDER
+            .comment("How many tradeOutputs entries a Replete spills from its crop when it is killed, on top of its loot table.")
+            .defineInRange("deathRolls", 1, 0, 16);
+
+    static {
+        BUILDER.pop(); // replete
     }
 
     static final ModConfigSpec SPEC = BUILDER.build();

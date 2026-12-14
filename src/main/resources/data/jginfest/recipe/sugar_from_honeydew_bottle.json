@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "jginfest:honeydew_bottle"
+    }
+  ],
+  "result": {
+    "id": "minecraft:sugar",
+    "count": 3
+  }
+}
