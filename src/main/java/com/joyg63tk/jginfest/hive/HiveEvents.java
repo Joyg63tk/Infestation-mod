@@ -1,6 +1,7 @@
 package com.joyg63tk.jginfest.hive;
 
 import com.joyg63tk.jginfest.Infestation;
+import com.joyg63tk.jginfest.block.HiveDoorBlock;
 import com.joyg63tk.jginfest.InfestationConfig;
 import com.joyg63tk.jginfest.block.entity.HiveCoreBlockEntity;
 import com.joyg63tk.jginfest.entity.HiveBound;
@@ -11,6 +12,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -22,12 +24,13 @@ import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-/** Game events: attacks on hives (breaking or blowing up hive blocks), and pheromone glands dropped by arthropods. */
+/** Game events: members opening hive doors, attacks on hives (breaking or blowing up hive blocks), and pheromone glands dropped by arthropods. */
 @EventBusSubscriber(modid = Infestation.MODID)
 public final class HiveEvents {
     /** Grudge per hive block broken. */
@@ -40,6 +43,14 @@ public final class HiveEvents {
     private static final int GRUDGE_MEMBER_KILL = 3;
 
     private HiveEvents() {}
+
+    /** Hive members open the hive doors in front of them as they walk, checked five times a second. */
+    @SubscribeEvent
+    public static void onEntityTick(EntityTickEvent.Post event) {
+        if (!(event.getEntity() instanceof Mob mob) || !(mob.level() instanceof ServerLevel level)) return;
+        if ((mob.tickCount + mob.getId()) % 4 != 0) return;
+        if (HiveDoorBlock.isHiveMember(mob)) HiveDoorBlock.openFor(level, mob);
+    }
 
     /** A player breaking any hive block attacks the hive it belongs to. */
     @SubscribeEvent
