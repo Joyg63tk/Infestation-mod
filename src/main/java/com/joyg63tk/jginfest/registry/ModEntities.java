@@ -4,8 +4,10 @@ import com.joyg63tk.jginfest.Infestation;
 import com.joyg63tk.jginfest.entity.AcidSpit;
 import com.joyg63tk.jginfest.entity.CorpseBeetle;
 import com.joyg63tk.jginfest.entity.Forager;
+import com.joyg63tk.jginfest.entity.Grazer;
 import com.joyg63tk.jginfest.entity.HiveQueen;
 import com.joyg63tk.jginfest.entity.HiveWorker;
+import com.joyg63tk.jginfest.entity.Replete;
 import com.joyg63tk.jginfest.entity.Weaver;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -52,6 +54,22 @@ public final class ModEntities {
                     .clientTrackingRange(8)
                     .build(Infestation.id("corpse_beetle").toString()));
 
+    /** Livestock of the grazer pens: a wide, flat aphid. MISC like the workers. */
+    public static final DeferredHolder<EntityType<?>, EntityType<Grazer>> GRAZER = ModRegistries.ENTITY_TYPES.register("grazer",
+            () -> EntityType.Builder.of(Grazer::new, MobCategory.MISC)
+                    .sized(1.5f, 1.1f)
+                    .eyeHeight(0.7f)
+                    .clientTrackingRange(8)
+                    .build(Infestation.id("grazer").toString()));
+
+    /** Living storage of the scavenger stashes, which trades with players. Its hitbox covers the cone, not the mandibles. */
+    public static final DeferredHolder<EntityType<?>, EntityType<Replete>> REPLETE = ModRegistries.ENTITY_TYPES.register("replete",
+            () -> EntityType.Builder.of(Replete::new, MobCategory.MISC)
+                    .sized(1.4f, 1.4f)
+                    .eyeHeight(1.3f)
+                    .clientTrackingRange(8)
+                    .build(Infestation.id("replete").toString()));
+
     /** The queen's acid spit projectile. */
     public static final DeferredHolder<EntityType<?>, EntityType<AcidSpit>> ACID_SPIT = ModRegistries.ENTITY_TYPES.register("acid_spit",
             () -> EntityType.Builder.<AcidSpit>of(AcidSpit::new, MobCategory.MISC)
@@ -70,5 +88,7 @@ public final class ModEntities {
         event.put(WEAVER.get(), HiveWorker.createWorkerAttributes().build());
         event.put(FORAGER.get(), HiveWorker.createWorkerAttributes().build());
         event.put(CORPSE_BEETLE.get(), CorpseBeetle.createAttributes().build());
+        event.put(GRAZER.get(), HiveWorker.createWorkerAttributes().build());
+        event.put(REPLETE.get(), HiveWorker.createWorkerAttributes().build());
     }
 }

@@ -29,6 +29,9 @@ public class InfestationClient {
         event.registerEntityRenderer(ModEntities.WEAVER.get(), ctx -> new HiveWorkerRenderer<>(ctx, "weaver", 0.4f));
         event.registerEntityRenderer(ModEntities.FORAGER.get(), ctx -> new HiveWorkerRenderer<>(ctx, "forager", 0.4f));
         event.registerEntityRenderer(ModEntities.CORPSE_BEETLE.get(), CorpseBeetleRenderer::new);
+        event.registerEntityRenderer(ModEntities.GRAZER.get(), ctx -> new HiveWorkerRenderer<>(ctx, "grazer", 0.8f));
+        // The Replete has no head to turn: its mouth sits on top of its cone.
+        event.registerEntityRenderer(ModEntities.REPLETE.get(), ctx -> new HiveWorkerRenderer<>(ctx, "replete", 0.8f, false));
         // The acid spit is drawn with particles only.
         event.registerEntityRenderer(ModEntities.ACID_SPIT.get(), NoopRenderer::new);
     }

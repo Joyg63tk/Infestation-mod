@@ -1,6 +1,9 @@
 package com.joyg63tk.jginfest.registry;
 
+import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.item.HoneyBottleItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Rarity;
 import net.neoforged.neoforge.common.DeferredSpawnEggItem;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -35,6 +38,22 @@ public final class ModItems {
 
     public static final DeferredItem<DeferredSpawnEggItem> CORPSE_BEETLE_SPAWN_EGG = ModRegistries.ITEMS.register("corpse_beetle_spawn_egg",
             () -> new DeferredSpawnEggItem(ModEntities.CORPSE_BEETLE, 0x6A2470, 0xE2C8A0, new Item.Properties()));
+
+    public static final DeferredItem<DeferredSpawnEggItem> GRAZER_SPAWN_EGG = ModRegistries.ITEMS.register("grazer_spawn_egg",
+            () -> new DeferredSpawnEggItem(ModEntities.GRAZER, 0x7C9A3C, 0xFFC85A, new Item.Properties()));
+
+    public static final DeferredItem<DeferredSpawnEggItem> REPLETE_SPAWN_EGG = ModRegistries.ITEMS.register("replete_spawn_egg",
+            () -> new DeferredSpawnEggItem(ModEntities.REPLETE, 0xD08490, 0x5A1F66, new Item.Properties()));
+
+    /**
+     * Honeydew bottled from a Grazer. Drunk like honey (it also cures poison), a little more filling; crafts into
+     * sugar.
+     */
+    public static final DeferredItem<Item> HONEYDEW_BOTTLE = ModRegistries.ITEMS.register("honeydew_bottle",
+            () -> new HoneyBottleItem(new Item.Properties()
+                    .craftRemainder(Items.GLASS_BOTTLE)
+                    .food(new FoodProperties.Builder().nutrition(7).saturationModifier(0.2f).build())
+                    .stacksTo(16)));
 
     private ModItems() {}
 

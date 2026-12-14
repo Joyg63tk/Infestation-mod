@@ -25,6 +25,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.AvoidEntityGoal;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.ai.goal.MoveTowardsRestrictionGoal;
 import net.minecraft.world.entity.ai.goal.PanicGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
@@ -70,11 +71,21 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
     /** Signed in with its hive core since it was loaded or hatched. */
     private boolean adopted;
 
+    /** The room the worker keeps to (Grazers their pen, Repletes their stash), or null to roam the whole hive. */
+    @Nullable
+    private BlockPos home;
+    private int homeRadius;
+
     protected HiveWorker(EntityType<? extends HiveWorker> type, Level level, String animationPrefix) {
+        this(type, level, animationPrefix, "work");
+    }
+
+    /** @param workAnimation the name of the animation played while {@link #isWorking()} (looped) */
+    protected HiveWorker(EntityType<? extends HiveWorker> type, Level level, String animationPrefix, String workAnimation) {
         super(type, level);
         this.idle = RawAnimation.begin().thenLoop("animation." + animationPrefix + ".idle");
         this.walk = RawAnimation.begin().thenLoop("animation." + animationPrefix + ".walk");
-        this.work = RawAnimation.begin().thenLoop("animation." + animationPrefix + ".work");
+        this.work = RawAnimation.begin().thenLoop("animation." + animationPrefix + "." + workAnimation);
         this.xpReward = 2;
         setPersistenceRequired();
         // Arthropods are at home on the hive's magma floors.
@@ -171,6 +182,27 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
         return level().getBlockEntity(hiveCore) instanceof HiveCoreBlockEntity core ? core : null;
     }
 
+    /** Keeps the worker within {@code radius} blocks of {@code center} (its home room). */
+    public void setHome(BlockPos center, int radius) {
+        this.home = center.immutable();
+        this.homeRadius = radius;
+        restrictTo(home, radius);
+    }
+
+    /**
+     * The worker leaves its hive for good (a Grazer led away by a player): the hive counts one fewer, as if it had
+     * died, and the worker stays in the world with no hive and no home room.
+     */
+    protected void leaveHive() {
+        if (!(level() instanceof ServerLevel level) || hiveCore == null) return;
+        HiveCoreBlockEntity core = core();
+        if (core != null) core.forget(kind(), getUUID());
+        HiveWorkers.onDied(level, hiveCore, kind());
+        hiveCore = null;
+        home = null;
+        clearRestriction();
+    }
+
     /** A Weaver called out to a rebuild site; other workers ignore it. */
     public void sendOnErrand(BlockPos site) {}
 
@@ -201,10 +233,11 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
         goalSelector.addGoal(0, new FloatGoal(this));
         goalSelector.addGoal(1, new PanicGoal(this, 1.6));
         int flee = InfestationConfig.FLEE_DISTANCE.get();
-        if (flee > 0) {
+        if (flee > 0 && fleesPlayers()) {
             goalSelector.addGoal(2, new AvoidEntityGoal<>(this, Player.class, flee, 1.2, 1.5, HiveWorker::scaresWorkers));
         }
         registerWorkGoals();
+        goalSelector.addGoal(6, new MoveTowardsRestrictionGoal(this, 0.9));
         goalSelector.addGoal(7, new WaterAvoidingRandomStrollGoal(this, 0.8));
         goalSelector.addGoal(8, new LookAtPlayerGoal(this, Player.class, 8f));
         goalSelector.addGoal(9, new RandomLookAroundGoal(this));
@@ -212,6 +245,11 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
 
     /** Adds the kind's work goals, at priorities 3 to 6. */
     protected abstract void registerWorkGoals();
+
+    /** Whether the worker runs from players (all but the slow Repletes do). */
+    protected boolean fleesPlayers() {
+        return true;
+    }
 
     /** Players make workers flee, unless they carry a Royal Pheromone Gland (or are in creative or spectator). */
     public static boolean scaresWorkers(LivingEntity entity) {
@@ -300,6 +338,10 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         if (hiveCore != null) tag.putLong("HiveCore", hiveCore.asLong());
+        if (home != null) {
+            tag.putLong("Home", home.asLong());
+            tag.putInt("HomeRadius", homeRadius);
+        }
         tag.putInt("Cargo", cargo());
     }
 
@@ -308,6 +350,7 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
         super.readAdditionalSaveData(tag);
         hiveCore = tag.contains("HiveCore") ? BlockPos.of(tag.getLong("HiveCore")) : null;
         adopted = false;
+        if (tag.contains("Home")) setHome(BlockPos.of(tag.getLong("Home")), tag.getInt("HomeRadius"));
         setCargo(tag.getInt("Cargo"));
         applyStats();
     }

@@ -28,6 +28,9 @@ public final class ModCreativeTabs {
                         output.accept(ModItems.WEAVER_SPAWN_EGG.get());
                         output.accept(ModItems.FORAGER_SPAWN_EGG.get());
                         output.accept(ModItems.CORPSE_BEETLE_SPAWN_EGG.get());
+                        output.accept(ModItems.GRAZER_SPAWN_EGG.get());
+                        output.accept(ModItems.REPLETE_SPAWN_EGG.get());
+                        output.accept(ModItems.HONEYDEW_BOTTLE.get());
                     })
                     .build());
 

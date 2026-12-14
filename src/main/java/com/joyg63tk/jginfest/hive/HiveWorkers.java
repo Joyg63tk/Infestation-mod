@@ -1,12 +1,14 @@
 package com.joyg63tk.jginfest.hive;
 
 import com.joyg63tk.jginfest.InfestationConfig;
+import com.joyg63tk.jginfest.hive.plan.RoomType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A hive's population of workers and soldiers. The hive counts its Weavers, Foragers and Corpse Beetles in its {@link HiveRegistry} record,
+ * A hive's population of workers, soldiers and livestock. The hive counts its Weavers, Foragers, Corpse Beetles,
+ * Grazers and Repletes in its {@link HiveRegistry} record,
  * whether they are walking about in the world or not (an unloaded or sleeping hive keeps them "inside").
  * The core brings the count to life while the hive is awake; a worker killed for real lowers the count, and
  * the queen lays a replacement every hatchMinutes of hive time until the count is full again.
@@ -18,8 +20,25 @@ public final class HiveWorkers {
     public enum Kind {
         WEAVER, FORAGER,
         /** The hive's soldier caste. */
-        CORPSE_BEETLE;
+        CORPSE_BEETLE,
+        /** Livestock that lives in grazer pens and makes honeydew. */
+        GRAZER,
+        /** Living storage in scavenger stashes that trades with players. */
+        REPLETE;
+
+        /** The room type this kind lives in, or null for kinds that use any work room. */
+        @Nullable
+        public RoomType homeRoom() {
+            return switch (this) {
+                case GRAZER -> RoomType.GRAZER_PEN;
+                case REPLETE -> RoomType.SCAVENGER_STASH;
+                default -> null;
+            };
+        }
     }
+
+    /** The order the queen replaces lost hive members in: food first, then guards, builders and the rest. */
+    private static final Kind[] BREED_ORDER = {Kind.FORAGER, Kind.CORPSE_BEETLE, Kind.WEAVER, Kind.GRAZER, Kind.REPLETE};
 
     private HiveWorkers() {}
 
@@ -29,6 +48,8 @@ public final class HiveWorkers {
             case WEAVER -> InfestationConfig.WEAVERS_PER_TIER;
             case FORAGER -> InfestationConfig.FORAGERS_PER_TIER;
             case CORPSE_BEETLE -> InfestationConfig.CORPSE_BEETLES_PER_TIER;
+            case GRAZER -> InfestationConfig.GRAZERS_PER_TIER;
+            case REPLETE -> InfestationConfig.REPLETES_PER_TIER;
         }, tier);
         if (base <= 0) return 0;
         return Math.max(1, (int) Math.round(base * InfestationConfig.SIZE_MULTIPLIER.get()));
@@ -39,10 +60,14 @@ public final class HiveWorkers {
         if (record.weavers < 0) record.weavers = wanted(Kind.WEAVER, record.tier);
         if (record.foragers < 0) record.foragers = wanted(Kind.FORAGER, record.tier);
         if (record.corpseBeetles < 0) record.corpseBeetles = wanted(Kind.CORPSE_BEETLE, record.tier);
+        if (record.grazers < 0) record.grazers = wanted(Kind.GRAZER, record.tier);
+        if (record.repletes < 0) record.repletes = wanted(Kind.REPLETE, record.tier);
         return switch (kind) {
             case WEAVER -> record.weavers;
             case FORAGER -> record.foragers;
             case CORPSE_BEETLE -> record.corpseBeetles;
+            case GRAZER -> record.grazers;
+            case REPLETE -> record.repletes;
         };
     }
 
@@ -51,32 +76,40 @@ public final class HiveWorkers {
             case WEAVER -> record.weavers = value;
             case FORAGER -> record.foragers = value;
             case CORPSE_BEETLE -> record.corpseBeetles = value;
+            case GRAZER -> record.grazers = value;
+            case REPLETE -> record.repletes = value;
         }
     }
 
-    /** Growth speed multiplier from food: foodBaseline with no Foragers, 1 with a full set. */
+    /**
+     * Growth speed multiplier from food: foodBaseline with no Foragers, 1 with a full set. Foragers also milk the
+     * hive's Grazers: in a hive that keeps Grazers, grazerFoodShare of what the Foragers bring in is honeydew, so
+     * losing Grazers slows growth too.
+     */
     public static double foodFactor(HiveRegistry.Record record) {
         int wanted = wanted(Kind.FORAGER, record.tier);
         if (wanted <= 0) return 1;
         double base = InfestationConfig.FOOD_BASELINE.get();
         double share = Math.min(1.0, population(record, Kind.FORAGER) / (double) wanted);
+        int wantGrazers = wanted(Kind.GRAZER, record.tier);
+        if (wantGrazers > 0) {
+            double g = InfestationConfig.GRAZER_FOOD_SHARE.get();
+            double grazers = Math.min(1.0, population(record, Kind.GRAZER) / (double) wantGrazers);
+            share *= 1 - g + g * grazers;
+        }
         return base + (1 - base) * share;
     }
 
     /**
-     * Runs the queen's brood for {@code ticks} of hive time: one missing worker comes back every hatchMinutes,
-     * Foragers first (the hive is hungry), then Corpse Beetles (its guard), then Weavers. A sterilized hive lays
-     * no more eggs.
+     * Runs the queen's brood for {@code ticks} of hive time: one missing hive member comes back every hatchMinutes,
+     * Foragers first (the hive is hungry), then Corpse Beetles (its guard), Weavers, Grazers and Repletes. A
+     * sterilized hive lays no more eggs.
      *
      * @return true if the population changed
      */
     public static boolean breed(HiveRegistry.Record record, long ticks) {
-        int weavers = population(record, Kind.WEAVER), foragers = population(record, Kind.FORAGER);
-        int beetles = population(record, Kind.CORPSE_BEETLE);
-        int wantWeavers = wanted(Kind.WEAVER, record.tier), wantForagers = wanted(Kind.FORAGER, record.tier);
-        int wantBeetles = wanted(Kind.CORPSE_BEETLE, record.tier);
-        // A hive that shrank its wanted count (config change) keeps the extra workers until they die.
-        if (record.sterilized || (weavers >= wantWeavers && foragers >= wantForagers && beetles >= wantBeetles)) {
+        // A hive that shrank its wanted count (config change) keeps the extra members until they die.
+        if (record.sterilized || missing(record) == null) {
             record.brood = 0;
             return false;
         }
@@ -85,16 +118,24 @@ public final class HiveWorkers {
         boolean changed = false;
         while (record.brood >= per) {
             record.brood -= per;
-            if (foragers < wantForagers) set(record, Kind.FORAGER, ++foragers);
-            else if (beetles < wantBeetles) set(record, Kind.CORPSE_BEETLE, ++beetles);
-            else if (weavers < wantWeavers) set(record, Kind.WEAVER, ++weavers);
-            else {
+            Kind kind = missing(record);
+            if (kind == null) {
                 record.brood = 0;
                 break;
             }
+            set(record, kind, population(record, kind) + 1);
             changed = true;
         }
         return changed;
+    }
+
+    /** The first kind in breeding order the hive has fewer of than it wants, or null if it is full. */
+    @Nullable
+    private static Kind missing(HiveRegistry.Record record) {
+        for (Kind kind : BREED_ORDER) {
+            if (population(record, kind) < wanted(kind, record.tier)) return kind;
+        }
+        return null;
     }
 
     /** A worker of the hive whose core is at {@code core} died: the hive has one fewer until the queen replaces it. */
