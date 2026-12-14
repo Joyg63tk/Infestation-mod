@@ -10,6 +10,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
@@ -19,6 +20,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.pathfinder.PathFinder;
 import org.jetbrains.annotations.Nullable;
+import software.bernie.geckolib.animation.AnimationState;
 
 import java.util.Set;
 
@@ -37,6 +39,26 @@ public final class HiveMobs {
             }
         };
     }
+
+    /**
+     * Hive members don't shove each other: in narrow tunnels and doorways a big mob would otherwise block
+     * or push smaller ones into walls and doors. They still push, and are pushed by, everything else.
+     */
+    public static boolean shouldPush(Entity self, Entity other) {
+        return !(self.getType().is(ModTags.HIVE_MEMBERS) && other.getType().is(ModTags.HIVE_MEMBERS));
+    }
+
+    /**
+     * Whether a GeckoLib model should play its walk cycle. GeckoLib's own check needs a fairly fast synced
+     * velocity, which slow crawlers such as the queen never reach; the limb swing, worked out from how far
+     * the mob really moved, catches them too.
+     */
+    public static boolean isWalking(AnimationState<?> state) {
+        return state.isMoving() || state.getLimbSwingAmount() > WALK_LIMB_SWING;
+    }
+
+    /** Limb swing above which a mob counts as walking: about 0.015 blocks per tick. */
+    private static final float WALK_LIMB_SWING = 0.06f;
 
     /** The hive's own hazards don't hurt arthropods: magma floors, lava and fire blocks. */
     public static boolean isHiveHazard(DamageSource source) {

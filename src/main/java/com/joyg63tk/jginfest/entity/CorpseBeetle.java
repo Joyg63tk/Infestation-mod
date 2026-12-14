@@ -18,6 +18,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.SpawnGroupData;
@@ -508,10 +509,16 @@ public class CorpseBeetle extends Monster implements GeoEntity, HiveDweller {
 
     // ------------------------------------------------------------------ GeckoLib
 
+    /** Hive members pass by each other instead of shoving. */
+    @Override
+    protected void doPush(Entity other) {
+        if (HiveMobs.shouldPush(this, other)) super.doPush(other);
+    }
+
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         controllers.add(new AnimationController<>(this, "movement", 4,
-                state -> state.setAndContinue(state.isMoving() ? WALK : IDLE)));
+                state -> state.setAndContinue(HiveMobs.isWalking(state) ? WALK : IDLE)));
         controllers.add(new AnimationController<>(this, "attack", 2, state -> PlayState.STOP)
                 .triggerableAnim("horn_attack", HORN)
                 .triggerableAnim("bite", BITE));

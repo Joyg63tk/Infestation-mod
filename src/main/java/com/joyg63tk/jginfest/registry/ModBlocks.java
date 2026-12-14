@@ -45,7 +45,7 @@ public final class ModBlocks {
     /** Hive door: looks like hardened resin when closed, invisible and passable when open. */
     public static final DeferredBlock<HiveDoorBlock> HIVE_DOOR = ModRegistries.BLOCKS.register("hive_door",
             () -> new HiveDoorBlock(hive(MapColor.COLOR_BROWN).strength(WALL_HARDNESS, 600.0f).sound(SoundType.MUD_BRICKS)
-                    .requiresCorrectToolForDrops().isSuffocating((s, l, p) -> !s.getValue(HiveDoorBlock.OPEN))
+                    .requiresCorrectToolForDrops().isSuffocating((s, l, p) -> false)
                     .isViewBlocking((s, l, p) -> !s.getValue(HiveDoorBlock.OPEN)).pushReaction(PushReaction.BLOCK)));
     public static final DeferredBlock<HiveEggBlock> HIVE_EGG = ModRegistries.BLOCKS.register("hive_egg",
             () -> new HiveEggBlock(hive(MapColor.COLOR_LIGHT_GREEN).strength(0.3f).sound(SoundType.FROGSPAWN)

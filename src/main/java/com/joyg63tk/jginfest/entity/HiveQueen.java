@@ -15,6 +15,7 @@ import net.minecraft.world.BossEvent;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.SpawnGroupData;
@@ -451,10 +452,16 @@ public class HiveQueen extends Monster implements GeoEntity, HiveBound {
 
     // ------------------------------------------------------------------ GeckoLib
 
+    /** Hive members pass by each other instead of shoving. */
+    @Override
+    protected void doPush(Entity other) {
+        if (HiveMobs.shouldPush(this, other)) super.doPush(other);
+    }
+
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         controllers.add(new AnimationController<>(this, "movement", 6,
-                state -> state.setAndContinue(state.isMoving() ? WALK : IDLE)));
+                state -> state.setAndContinue(HiveMobs.isWalking(state) ? WALK : IDLE)));
         controllers.add(new AnimationController<>(this, "attack", 3, state -> PlayState.STOP)
                 .triggerableAnim("bite", BITE)
                 .triggerableAnim("claw_swipe", SWIPE)

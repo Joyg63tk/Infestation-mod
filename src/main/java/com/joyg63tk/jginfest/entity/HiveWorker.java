@@ -23,6 +23,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
@@ -59,7 +60,7 @@ import software.bernie.geckolib.util.GeckoLibUtil;
  * the hive core hatches them while the hive is awake, and a worker whose hive goes to sleep or unloads goes
  * back "inside" (it is removed but still counted). Only a worker that is killed lowers the hive's count.
  * <p>
- * Workers walk through closed hive doors and cobwebs, and like all arthropods shrug off the hive's magma
+ * Workers open hive doors as they walk up to them, walk through cobwebs, and like all arthropods shrug off the hive's magma
  * floors, lava and fire blocks, though fire from a player's weapon still burns them. A player carrying a
  * Royal Pheromone Gland does not scare them, so they keep working around that player.
  */
@@ -405,10 +406,16 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
 
     // ------------------------------------------------------------------ GeckoLib
 
+    /** Hive members pass by each other instead of shoving. */
+    @Override
+    protected void doPush(Entity other) {
+        if (HiveMobs.shouldPush(this, other)) super.doPush(other);
+    }
+
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         controllers.add(new AnimationController<>(this, "movement", 4,
-                state -> state.setAndContinue(isWorking() ? work : state.isMoving() ? walk : idle)));
+                state -> state.setAndContinue(isWorking() ? work : HiveMobs.isWalking(state) ? walk : idle)));
     }
 
     @Override
