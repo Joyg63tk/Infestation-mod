@@ -1073,7 +1073,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
         for (HiveWorkers.Kind kind : HiveWorkers.Kind.values()) prune(level, kind);
         for (HiveWorkers.Kind kind : HiveWorkers.Kind.values()) {
             // Soldiers are monsters: on Peaceful they would vanish as soon as they hatched.
-            if ((kind == HiveWorkers.Kind.CORPSE_BEETLE || kind == HiveWorkers.Kind.SPITTER) && level.getDifficulty() == Difficulty.PEACEFUL) continue;
+            if (kind.isMonster() && level.getDifficulty() == Difficulty.PEACEFUL) continue;
             if (atLiveCap()) return;
             if (liveWorkers(kind) < HiveWorkers.population(record, kind)) hatch(level, plan, kind);
         }
@@ -1097,6 +1097,8 @@ public class HiveCoreBlockEntity extends BlockEntity {
             case FORAGER -> ModEntities.FORAGER.get();
             case CORPSE_BEETLE -> ModEntities.CORPSE_BEETLE.get();
             case SPITTER -> ModEntities.SPITTER.get();
+            case LURKER -> ModEntities.LURKER.get();
+            case SWARMLING -> ModEntities.SWARMLING.get();
             case GRAZER -> ModEntities.GRAZER.get();
             case REPLETE -> ModEntities.REPLETE.get();
         };

@@ -540,6 +540,109 @@ public final class InfestationConfig {
         BUILDER.pop(); // spitter
     }
 
+    // ------------------------------------------------------------------ lurker (burrow ambusher)
+    static {
+        BUILDER.comment("Lurkers: trapdoor spiders that hide in burrows in walls (tunnels and caves). A hidden Lurker shows only as a",
+                "faint trapdoor outline on the wall. When an intruder walks close, or someone hits the trapdoor, it bursts",
+                "out, slams its front legs down (damage and Slowness), then chases and bites. Once badly hurt it runs back to",
+                "its burrow, hides and heals. Stat changes apply to Lurkers already in the world the next time they load.").push("lurker");
+    }
+
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> LURKERS_PER_TIER = BUILDER
+            .comment("Lurkers a hive keeps at tiers 1 to 4, before the hive size multiplier. Tier 5 uses the tier 4 value.")
+            .defineList("perTier", List.of(1, 2, 4, 6), () -> 0, o -> o instanceof Integer i && i >= 0 && i <= 200);
+
+    public static final ModConfigSpec.DoubleValue LURKER_HEALTH = BUILDER
+            .defineInRange("health", 22.0, 1.0, 10000.0);
+
+    public static final ModConfigSpec.DoubleValue LURKER_ARMOR = BUILDER
+            .comment("Armor points (a full diamond set is 20; values above 30 are capped by the game).")
+            .defineInRange("armor", 2.0, 0.0, 30.0);
+
+    public static final ModConfigSpec.DoubleValue LURKER_DAMAGE = BUILDER
+            .comment("Attack damage. The ambush slam and the bite deal this times their multiplier.")
+            .defineInRange("attackDamage", 4.0, 0.0, 10000.0);
+
+    public static final ModConfigSpec.DoubleValue LURKER_AMBUSH_MULTIPLIER = BUILDER
+            .comment("Ambush slam damage as a multiple of attack damage.")
+            .defineInRange("ambushMultiplier", 1.0, 0.0, 100.0);
+
+    public static final ModConfigSpec.DoubleValue LURKER_BITE_MULTIPLIER = BUILDER
+            .comment("Bite damage as a multiple of attack damage.")
+            .defineInRange("biteMultiplier", 1.25, 0.0, 100.0);
+
+    public static final ModConfigSpec.IntValue LURKER_SLOW_SECONDS = BUILDER
+            .comment("Seconds of Slowness the ambush slam gives.")
+            .defineInRange("slowSeconds", 4, 0, 600);
+
+    public static final ModConfigSpec.IntValue LURKER_SLOW_LEVEL = BUILDER
+            .comment("Slowness level of the ambush slam (1 = Slowness I).")
+            .defineInRange("slowLevel", 2, 1, 10);
+
+    public static final ModConfigSpec.DoubleValue LURKER_SPEED = BUILDER
+            .comment("Movement speed (a spider is 0.3).")
+            .defineInRange("movementSpeed", 0.3, 0.0, 1.0);
+
+    public static final ModConfigSpec.DoubleValue LURKER_TRIGGER_RANGE = BUILDER
+            .comment("How close an intruder must come to a hidden Lurker's burrow to spring the ambush, in blocks.")
+            .defineInRange("triggerRange", 4.0, 1.0, 32.0);
+
+    public static final ModConfigSpec.IntValue LURKER_CHASE_RANGE = BUILDER
+            .comment("How far from its burrow a Lurker chases its prey, in blocks, before it gives up and goes home.")
+            .defineInRange("chaseRange", 32, 4, 128);
+
+    public static final ModConfigSpec.DoubleValue LURKER_RETREAT_HEALTH = BUILDER
+            .comment("Health share (0 to 1) at which a Lurker stops fighting and runs back to its burrow.")
+            .defineInRange("retreatHealth", 0.3, 0.0, 1.0);
+
+    public static final ModConfigSpec.DoubleValue LURKER_HIDDEN_HEAL = BUILDER
+            .comment("Health a hidden Lurker gets back per second while it rests in its burrow.")
+            .defineInRange("hiddenHealPerSecond", 0.5, 0.0, 100.0);
+
+    static {
+        BUILDER.pop(); // lurker
+    }
+
+    // ------------------------------------------------------------------ swarmling (swarm biter)
+    static {
+        BUILDER.comment("Swarmlings: small, spiny burr fleas that fight hit and run. While they have a target they move only in fast",
+                "zigzag hops: they hop in, bite, hop away and circle back for another pass, which makes them hard to hit and shoot.",
+                "One alone is weak; they are dangerous in numbers. Hives hatch them while a clutch mound stands. Stat changes",
+                "apply to Swarmlings already in the world the next time they load.").push("swarmling");
+    }
+
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> SWARMLINGS_PER_TIER = BUILDER
+            .comment("Swarmlings a hive keeps at tiers 1 to 4, before the hive size multiplier. Tier 5 uses the tier 4 value.",
+                    "The queen only replaces lost ones while the hive has a standing clutch mound.")
+            .defineList("perTier", List.of(4, 8, 12, 16), () -> 0, o -> o instanceof Integer i && i >= 0 && i <= 200);
+
+    public static final ModConfigSpec.DoubleValue SWARMLING_HEALTH = BUILDER
+            .defineInRange("health", 6.0, 1.0, 10000.0);
+
+    public static final ModConfigSpec.DoubleValue SWARMLING_DAMAGE = BUILDER
+            .comment("Attack damage. A bite deals this times biteMultiplier.")
+            .defineInRange("attackDamage", 2.0, 0.0, 10000.0);
+
+    public static final ModConfigSpec.DoubleValue SWARMLING_BITE_MULTIPLIER = BUILDER
+            .comment("Bite damage as a multiple of attack damage.")
+            .defineInRange("biteMultiplier", 1.0, 0.0, 100.0);
+
+    public static final ModConfigSpec.DoubleValue SWARMLING_SPEED = BUILDER
+            .comment("Walking speed (a zombie is 0.23). Its hops are faster than this.")
+            .defineInRange("movementSpeed", 0.3, 0.0, 1.0);
+
+    public static final ModConfigSpec.DoubleValue SWARMLING_HOP_SPEED = BUILDER
+            .comment("How far each zigzag hop carries it: horizontal launch speed in blocks per tick.")
+            .defineInRange("hopSpeed", 0.42, 0.0, 3.0);
+
+    public static final ModConfigSpec.IntValue SWARMLING_GUARD_RANGE = BUILDER
+            .comment("How far past the edge of its hive a Swarmling chases intruders, in blocks.")
+            .defineInRange("guardRange", 24, 0, 128);
+
+    static {
+        BUILDER.pop(); // swarmling
+    }
+
     // ------------------------------------------------------------------ grazer (livestock)
     static {
         BUILDER.comment("Grazers: the hive's livestock, flat aphids that live in grazer pens (tier 2 and up) and bead honeydew from",
@@ -663,9 +766,9 @@ public final class InfestationConfig {
             .defineListAllowEmpty("dimensions", List.of("minecraft:overworld"), () -> "", o -> o instanceof String);
 
     public static final ModConfigSpec.ConfigValue<List<? extends String>> WILD_DAY_ENTRIES = BUILDER
-            .comment("Daytime spawns: passive arthropods and low-danger hostiles. They spawn by day on ground open to",
-                    "the sky, in any light.")
-            .defineListAllowEmpty("dayEntries", List.of("jginfest:grazer,1,1,3,0,0"), () -> "", o -> o instanceof String);
+            .comment("Daytime spawns: passive arthropods and low-danger hostiles (a lone Swarmling). They spawn by day on",
+                    "ground open to the sky, in any light.")
+            .defineListAllowEmpty("dayEntries", List.of("jginfest:grazer,1,1,3,0,0", "jginfest:swarmling,2,1,1,0,0"), () -> "", o -> o instanceof String);
 
     public static final ModConfigSpec.ConfigValue<List<? extends String>> WILD_DARK_ENTRIES = BUILDER
             .comment("Dark spawns: they follow vanilla's monster rules, so they spawn wherever it is dark enough for a",
@@ -673,7 +776,8 @@ public final class InfestationConfig {
                     "vanilla's monster cap like any monster.")
             .defineListAllowEmpty("darkEntries", List.of(
                     "jginfest:corpse_beetle,3,1,2,0,0",
-                    "jginfest:spitter,2,1,1,3,600"), () -> "", o -> o instanceof String);
+                    "jginfest:spitter,2,1,1,3,600",
+                    "jginfest:lurker,2,1,1,1,0"), () -> "", o -> o instanceof String);
 
     public static final ModConfigSpec.IntValue WILD_DAY_CAP = BUILDER
             .comment("Most day-list arthropods within capRadius of a player before no more day spawns happen near them.")
