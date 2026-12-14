@@ -49,5 +49,11 @@
   "item.jginfest.grazer_spawn_egg": "Grazer Spawn Egg",
   "item.jginfest.replete_spawn_egg": "Replete Spawn Egg",
   "item.jginfest.honeydew_bottle": "Honeydew Bottle",
-  "block.jginfest.pupa_egg": "Pupa Egg"
+  "block.jginfest.pupa_egg": "Pupa Egg",
+  "entity.jginfest.spitter": "Spitter",
+  "item.jginfest.spitter_spawn_egg": "Spitter Spawn Egg",
+  "entity.jginfest.web_shot": "Web Shot",
+  "item.jginfest.acid_gland": "Acid Gland",
+  "block.jginfest.web_trap": "Web Trap",
+  "block.jginfest.trap_web": "Trap Cobweb"
 }

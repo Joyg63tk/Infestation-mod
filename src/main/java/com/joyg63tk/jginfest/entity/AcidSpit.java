@@ -5,6 +5,7 @@ import com.joyg63tk.jginfest.registry.ModEntities;
 import com.joyg63tk.jginfest.registry.ModTags;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -23,19 +24,49 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
 /**
- * A glob of acid spat by the hive queen. It arcs like a llama's spit, burns what it hits and poisons it.
- * It has no model: it is drawn with particles, so it glows the same green as her egg sack.
+ * A glob of acid spat by the hive queen or a Spitter. It arcs like a llama's spit and burns what it hits; the
+ * queen's also poisons. It has no model: it is drawn with particles, so it glows the same green as her egg sack.
  */
 public class AcidSpit extends Projectile {
     private static final DustParticleOptions ACID = new DustParticleOptions(new Vector3f(0.65f, 1.0f, 0.2f), 1.6f);
+
+    /** Damage on a hit, and the poison it gives (0 ticks = none). Set by the shooter when it spits. */
+    private float damage;
+    private int poisonTicks;
+    private int poisonLevel = 1;
 
     public AcidSpit(EntityType<? extends AcidSpit> type, Level level) {
         super(type, level);
     }
 
+    /** The queen's spit: damage and poison from the [queen] config. */
     public AcidSpit(Level level, LivingEntity owner) {
+        this(level, owner, InfestationConfig.QUEEN_SPIT_DAMAGE.get().floatValue(),
+                InfestationConfig.QUEEN_SPIT_POISON_SECONDS.get() * 20, InfestationConfig.QUEEN_SPIT_POISON_LEVEL.get());
+    }
+
+    public AcidSpit(Level level, LivingEntity owner, float damage, int poisonTicks, int poisonLevel) {
         this(ModEntities.ACID_SPIT.get(), level);
         setOwner(owner);
+        this.damage = damage;
+        this.poisonTicks = poisonTicks;
+        this.poisonLevel = Math.max(1, poisonLevel);
+    }
+
+    @Override
+    protected void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putFloat("Damage", damage);
+        tag.putInt("PoisonTicks", poisonTicks);
+        tag.putInt("PoisonLevel", poisonLevel);
+    }
+
+    @Override
+    protected void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        damage = tag.getFloat("Damage");
+        poisonTicks = tag.getInt("PoisonTicks");
+        poisonLevel = Math.max(1, tag.getInt("PoisonLevel"));
     }
 
     @Override
@@ -78,10 +109,8 @@ public class AcidSpit extends Projectile {
         Entity owner = getOwner();
         Entity target = result.getEntity();
         LivingEntity shooter = owner instanceof LivingEntity living ? living : null;
-        float damage = InfestationConfig.QUEEN_SPIT_DAMAGE.get().floatValue();
-        int poisonTicks = InfestationConfig.QUEEN_SPIT_POISON_SECONDS.get() * 20;
         if (target.hurt(damageSources().spit(this, shooter), damage) && target instanceof LivingEntity living && poisonTicks > 0) {
-            living.addEffect(new MobEffectInstance(MobEffects.POISON, poisonTicks, InfestationConfig.QUEEN_SPIT_POISON_LEVEL.get() - 1), owner);
+            living.addEffect(new MobEffectInstance(MobEffects.POISON, poisonTicks, poisonLevel - 1), owner);
         }
     }
 

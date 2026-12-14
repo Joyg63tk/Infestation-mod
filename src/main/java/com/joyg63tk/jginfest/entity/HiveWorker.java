@@ -41,6 +41,7 @@ import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.WebBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.Vec3;
@@ -338,7 +339,7 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
 
     @Override
     public void makeStuckInBlock(BlockState state, Vec3 motionMultiplier) {
-        if (state.is(Blocks.COBWEB)) return; // arthropods walk through webs
+        if (state.getBlock() instanceof WebBlock) return; // arthropods walk through webs (trap webs too)
         super.makeStuckInBlock(state, motionMultiplier);
     }
 

@@ -118,6 +118,8 @@ public final class HiveCommands {
                 + "(" + core.liveWorkers(HiveWorkers.Kind.FORAGER) + " out), "
                 + HiveWorkers.population(r, HiveWorkers.Kind.CORPSE_BEETLE) + "/" + HiveWorkers.wanted(HiveWorkers.Kind.CORPSE_BEETLE, r.tier) + " corpse beetles "
                 + "(" + core.liveWorkers(HiveWorkers.Kind.CORPSE_BEETLE) + " out), "
+                + HiveWorkers.population(r, HiveWorkers.Kind.SPITTER) + "/" + HiveWorkers.wanted(HiveWorkers.Kind.SPITTER, r.tier) + " spitters "
+                + "(" + core.liveWorkers(HiveWorkers.Kind.SPITTER) + " out), "
                 + HiveWorkers.population(r, HiveWorkers.Kind.GRAZER) + "/" + HiveWorkers.wanted(HiveWorkers.Kind.GRAZER, r.tier) + " grazers "
                 + "(" + core.liveWorkers(HiveWorkers.Kind.GRAZER) + " out), "
                 + HiveWorkers.population(r, HiveWorkers.Kind.REPLETE) + "/" + HiveWorkers.wanted(HiveWorkers.Kind.REPLETE, r.tier) + " repletes "

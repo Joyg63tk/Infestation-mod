@@ -8,6 +8,8 @@ import com.joyg63tk.jginfest.block.HiveWallBlock;
 import com.joyg63tk.jginfest.block.InfrastructureHeartBlock;
 import com.joyg63tk.jginfest.block.PupaEggBlock;
 import com.joyg63tk.jginfest.block.ResinCocoonBlock;
+import com.joyg63tk.jginfest.block.TrapWebBlock;
+import com.joyg63tk.jginfest.block.WebTrapBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -74,6 +76,16 @@ public final class ModBlocks {
     public static final DeferredBlock<InfrastructureHeartBlock> INFRASTRUCTURE_HEART = ModRegistries.BLOCKS.register("infrastructure_heart",
             () -> new InfrastructureHeartBlock(hive(MapColor.COLOR_MAGENTA).strength(WALL_HARDNESS, 600.0f).sound(SoundType.SLIME_BLOCK)
                     .lightLevel(state -> 7).requiresCorrectToolForDrops().pushReaction(PushReaction.BLOCK)));
+
+    /** Silk mat left where a Spitter's web shot lands; springs on players. Vanishes on its own. No item. */
+    public static final DeferredBlock<WebTrapBlock> WEB_TRAP = ModRegistries.BLOCKS.register("web_trap",
+            () -> new WebTrapBlock(BlockBehaviour.Properties.of().mapColor(MapColor.WOOL).strength(0.2f).sound(SoundType.WOOL)
+                    .noCollission().noOcclusion().noLootTable().pushReaction(PushReaction.DESTROY)
+                    .isValidSpawn((state, level, pos, type) -> false)));
+    /** Cobweb from a sprung web trap: holds like a cobweb, vanishes on its own. No item, no drops. */
+    public static final DeferredBlock<TrapWebBlock> TRAP_WEB = ModRegistries.BLOCKS.register("trap_web",
+            () -> new TrapWebBlock(BlockBehaviour.Properties.of().mapColor(MapColor.WOOL).sound(SoundType.COBWEB).forceSolidOn()
+                    .noCollission().strength(1.0f).noLootTable().pushReaction(PushReaction.DESTROY)));
 
     static {
         for (DeferredBlock<? extends Block> block : List.of(HIVE_RESIN, HARDENED_RESIN, CHITIN_PLATING, LUMEN_POD, HIVE_DOOR,
