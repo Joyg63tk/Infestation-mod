@@ -3,7 +3,9 @@ package com.joyg63tk.jginfest.registry;
 import com.joyg63tk.jginfest.Infestation;
 import com.joyg63tk.jginfest.entity.AcidSpit;
 import com.joyg63tk.jginfest.entity.CorpseBeetle;
+import com.joyg63tk.jginfest.entity.Lurker;
 import com.joyg63tk.jginfest.entity.Spitter;
+import com.joyg63tk.jginfest.entity.Swarmling;
 import com.joyg63tk.jginfest.entity.WebShot;
 import com.joyg63tk.jginfest.entity.Forager;
 import com.joyg63tk.jginfest.entity.Grazer;
@@ -83,6 +85,25 @@ public final class ModEntities {
                     .clientTrackingRange(8)
                     .build(Infestation.id("spitter").toString()));
 
+    /**
+     * The Lurker, a trapdoor spider that ambushes from burrows in walls. The hitbox covers its body; the legs reach out
+     * past it. While hidden in its burrow it has no collision and can't be hit.
+     */
+    public static final DeferredHolder<EntityType<?>, EntityType<Lurker>> LURKER = ModRegistries.ENTITY_TYPES.register("lurker",
+            () -> EntityType.Builder.of(Lurker::new, MobCategory.MONSTER)
+                    .sized(1.3f, 1.0f)
+                    .eyeHeight(0.85f)
+                    .clientTrackingRange(8)
+                    .build(Infestation.id("lurker").toString()));
+
+    /** The Swarmling, a small, fast brood ant that fights hit and run, in numbers. */
+    public static final DeferredHolder<EntityType<?>, EntityType<Swarmling>> SWARMLING = ModRegistries.ENTITY_TYPES.register("swarmling",
+            () -> EntityType.Builder.of(Swarmling::new, MobCategory.MONSTER)
+                    .sized(0.6f, 0.35f)
+                    .eyeHeight(0.25f)
+                    .clientTrackingRange(8)
+                    .build(Infestation.id("swarmling").toString()));
+
     /** The Spitter's silk wad, which lands as a web trap. */
     public static final DeferredHolder<EntityType<?>, EntityType<WebShot>> WEB_SHOT = ModRegistries.ENTITY_TYPES.register("web_shot",
             () -> EntityType.Builder.<WebShot>of(WebShot::new, MobCategory.MISC)
@@ -110,6 +131,8 @@ public final class ModEntities {
         event.put(FORAGER.get(), HiveWorker.createWorkerAttributes().build());
         event.put(CORPSE_BEETLE.get(), CorpseBeetle.createAttributes().build());
         event.put(SPITTER.get(), Spitter.createAttributes().build());
+        event.put(LURKER.get(), Lurker.createAttributes().build());
+        event.put(SWARMLING.get(), Swarmling.createAttributes().build());
         event.put(GRAZER.get(), HiveWorker.createWorkerAttributes().build());
         event.put(REPLETE.get(), HiveWorker.createWorkerAttributes().build());
     }

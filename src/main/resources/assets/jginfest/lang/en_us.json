@@ -55,5 +55,10 @@
   "entity.jginfest.web_shot": "Web Shot",
   "item.jginfest.acid_gland": "Acid Gland",
   "block.jginfest.web_trap": "Web Trap",
-  "block.jginfest.trap_web": "Trap Cobweb"
+  "block.jginfest.trap_web": "Trap Cobweb",
+  "entity.jginfest.lurker": "Lurker",
+  "item.jginfest.lurker_spawn_egg": "Lurker Spawn Egg",
+  "entity.jginfest.swarmling": "Swarmling",
+  "item.jginfest.swarmling_spawn_egg": "Swarmling Spawn Egg",
+  "block.jginfest.lurker_burrow": "Lurker Burrow"
 }

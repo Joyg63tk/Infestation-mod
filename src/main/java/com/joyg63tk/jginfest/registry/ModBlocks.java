@@ -9,6 +9,7 @@ import com.joyg63tk.jginfest.block.InfrastructureHeartBlock;
 import com.joyg63tk.jginfest.block.PupaEggBlock;
 import com.joyg63tk.jginfest.block.ResinCocoonBlock;
 import com.joyg63tk.jginfest.block.TrapWebBlock;
+import com.joyg63tk.jginfest.block.LurkerBurrowBlock;
 import com.joyg63tk.jginfest.block.WebTrapBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
@@ -80,6 +81,14 @@ public final class ModBlocks {
     /** Silk mat left where a Spitter's web shot lands; springs on players. Vanishes on its own. No item. */
     public static final DeferredBlock<WebTrapBlock> WEB_TRAP = ModRegistries.BLOCKS.register("web_trap",
             () -> new WebTrapBlock(BlockBehaviour.Properties.of().mapColor(MapColor.WOOL).strength(0.2f).sound(SoundType.WOOL)
+                    .noCollission().noOcclusion().noLootTable().pushReaction(PushReaction.DESTROY)
+                    .isValidSpawn((state, level, pos, type) -> false)));
+    /**
+     * A Lurker's burrow: a flat trapdoor on a wall face, faint while it hides inside, a black hole once it is out.
+     * Hitting or breaking it brings the Lurker out. No item, no drops.
+     */
+    public static final DeferredBlock<LurkerBurrowBlock> LURKER_BURROW = ModRegistries.BLOCKS.register("lurker_burrow",
+            () -> new LurkerBurrowBlock(BlockBehaviour.Properties.of().mapColor(MapColor.NONE).strength(0.8f).sound(SoundType.WOOL)
                     .noCollission().noOcclusion().noLootTable().pushReaction(PushReaction.DESTROY)
                     .isValidSpawn((state, level, pos, type) -> false)));
     /** Cobweb from a sprung web trap: holds like a cobweb, vanishes on its own. No item, no drops. */

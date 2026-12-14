@@ -48,6 +48,12 @@ public final class ModItems {
     public static final DeferredItem<DeferredSpawnEggItem> SPITTER_SPAWN_EGG = ModRegistries.ITEMS.register("spitter_spawn_egg",
             () -> new DeferredSpawnEggItem(ModEntities.SPITTER, 0x76287E, 0xA6E22E, new Item.Properties()));
 
+    public static final DeferredItem<DeferredSpawnEggItem> LURKER_SPAWN_EGG = ModRegistries.ITEMS.register("lurker_spawn_egg",
+            () -> new DeferredSpawnEggItem(ModEntities.LURKER, 0x4A1A54, 0xD6A0C4, new Item.Properties()));
+
+    public static final DeferredItem<DeferredSpawnEggItem> SWARMLING_SPAWN_EGG = ModRegistries.ITEMS.register("swarmling_spawn_egg",
+            () -> new DeferredSpawnEggItem(ModEntities.SWARMLING, 0x8C3A96, 0x9CD640, new Item.Properties()));
+
     /** Dropped by Spitters: the gland that brews their acid. A crafting ingredient for later. */
     public static final DeferredItem<Item> ACID_GLAND = ModRegistries.ITEMS.registerSimpleItem("acid_gland",
             new Item.Properties());

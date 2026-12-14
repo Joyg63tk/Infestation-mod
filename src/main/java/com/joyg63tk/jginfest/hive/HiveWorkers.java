@@ -8,7 +8,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * A hive's population of workers, soldiers and livestock. The hive counts its Weavers, Foragers, Corpse Beetles,
- * Spitters, Grazers and Repletes in its {@link HiveRegistry} record,
+ * Spitters, Lurkers, Swarmlings, Grazers and Repletes in its {@link HiveRegistry} record,
  * whether they are walking about in the world or not (an unloaded or sleeping hive keeps them "inside").
  * The core brings the count to life while the hive is awake; a worker killed for real lowers the count, and
  * the queen lays a replacement every hatchMinutes of hive time until the count is full again.
@@ -23,10 +23,19 @@ public final class HiveWorkers {
         CORPSE_BEETLE,
         /** Ranged sentries, tier 2 and up. */
         SPITTER,
+        /** Ambushers that hide in burrows in the hive's walls. */
+        LURKER,
+        /** Small, fast hit-and-run biters, dangerous in numbers. New ones need a standing clutch mound. */
+        SWARMLING,
         /** Livestock that lives in grazer pens and makes honeydew. */
         GRAZER,
         /** Living storage in scavenger stashes that trades with players. */
         REPLETE;
+
+        /** Hostile kinds: they don't hatch on Peaceful, where they would vanish at once. */
+        public boolean isMonster() {
+            return this == CORPSE_BEETLE || this == SPITTER || this == LURKER || this == SWARMLING;
+        }
 
         /** The room type this kind lives in, or null for kinds that use any work room. */
         @Nullable
@@ -40,7 +49,7 @@ public final class HiveWorkers {
     }
 
     /** The order the queen replaces lost hive members in: food first, then guards, builders and the rest. */
-    private static final Kind[] BREED_ORDER = {Kind.FORAGER, Kind.CORPSE_BEETLE, Kind.SPITTER, Kind.WEAVER, Kind.GRAZER, Kind.REPLETE};
+    private static final Kind[] BREED_ORDER = {Kind.FORAGER, Kind.CORPSE_BEETLE, Kind.SPITTER, Kind.LURKER, Kind.SWARMLING, Kind.WEAVER, Kind.GRAZER, Kind.REPLETE};
 
     private HiveWorkers() {}
 
@@ -51,6 +60,8 @@ public final class HiveWorkers {
             case FORAGER -> InfestationConfig.FORAGERS_PER_TIER;
             case CORPSE_BEETLE -> InfestationConfig.CORPSE_BEETLES_PER_TIER;
             case SPITTER -> InfestationConfig.SPITTERS_PER_TIER;
+            case LURKER -> InfestationConfig.LURKERS_PER_TIER;
+            case SWARMLING -> InfestationConfig.SWARMLINGS_PER_TIER;
             case GRAZER -> InfestationConfig.GRAZERS_PER_TIER;
             case REPLETE -> InfestationConfig.REPLETES_PER_TIER;
         }, tier);
@@ -64,6 +75,8 @@ public final class HiveWorkers {
         if (record.foragers < 0) record.foragers = wanted(Kind.FORAGER, record.tier);
         if (record.corpseBeetles < 0) record.corpseBeetles = wanted(Kind.CORPSE_BEETLE, record.tier);
         if (record.spitters < 0) record.spitters = wanted(Kind.SPITTER, record.tier);
+        if (record.lurkers < 0) record.lurkers = wanted(Kind.LURKER, record.tier);
+        if (record.swarmlings < 0) record.swarmlings = wanted(Kind.SWARMLING, record.tier);
         if (record.grazers < 0) record.grazers = wanted(Kind.GRAZER, record.tier);
         if (record.repletes < 0) record.repletes = wanted(Kind.REPLETE, record.tier);
         return switch (kind) {
@@ -71,6 +84,8 @@ public final class HiveWorkers {
             case FORAGER -> record.foragers;
             case CORPSE_BEETLE -> record.corpseBeetles;
             case SPITTER -> record.spitters;
+            case LURKER -> record.lurkers;
+            case SWARMLING -> record.swarmlings;
             case GRAZER -> record.grazers;
             case REPLETE -> record.repletes;
         };
@@ -82,6 +97,8 @@ public final class HiveWorkers {
             case FORAGER -> record.foragers = value;
             case CORPSE_BEETLE -> record.corpseBeetles = value;
             case SPITTER -> record.spitters = value;
+            case LURKER -> record.lurkers = value;
+            case SWARMLING -> record.swarmlings = value;
             case GRAZER -> record.grazers = value;
             case REPLETE -> record.repletes = value;
         }
@@ -139,6 +156,8 @@ public final class HiveWorkers {
     @Nullable
     private static Kind missing(HiveRegistry.Record record) {
         for (Kind kind : BREED_ORDER) {
+            // Swarmlings hatch from the clutch mounds: with every mound down, the queen lays none.
+            if (kind == Kind.SWARMLING && !record.isUp(InfrastructureType.CLUTCH_MOUND)) continue;
             if (population(record, kind) < wanted(kind, record.tier)) return kind;
         }
         return null;
