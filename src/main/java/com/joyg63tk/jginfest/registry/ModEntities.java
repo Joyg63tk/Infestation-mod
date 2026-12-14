@@ -3,6 +3,8 @@ package com.joyg63tk.jginfest.registry;
 import com.joyg63tk.jginfest.Infestation;
 import com.joyg63tk.jginfest.entity.AcidSpit;
 import com.joyg63tk.jginfest.entity.CorpseBeetle;
+import com.joyg63tk.jginfest.entity.Spitter;
+import com.joyg63tk.jginfest.entity.WebShot;
 import com.joyg63tk.jginfest.entity.Forager;
 import com.joyg63tk.jginfest.entity.Grazer;
 import com.joyg63tk.jginfest.entity.HiveQueen;
@@ -70,7 +72,26 @@ public final class ModEntities {
                     .clientTrackingRange(8)
                     .build(Infestation.id("replete").toString()));
 
-    /** The queen's acid spit projectile. */
+    /**
+     * The Spitter, the hive's ranged sentry. Its hitbox covers the body; the long legs splay out past it, and it fits
+     * the hive's tunnels.
+     */
+    public static final DeferredHolder<EntityType<?>, EntityType<Spitter>> SPITTER = ModRegistries.ENTITY_TYPES.register("spitter",
+            () -> EntityType.Builder.of(Spitter::new, MobCategory.MONSTER)
+                    .sized(1.6f, 1.4f)
+                    .eyeHeight(1.0f)
+                    .clientTrackingRange(8)
+                    .build(Infestation.id("spitter").toString()));
+
+    /** The Spitter's silk wad, which lands as a web trap. */
+    public static final DeferredHolder<EntityType<?>, EntityType<WebShot>> WEB_SHOT = ModRegistries.ENTITY_TYPES.register("web_shot",
+            () -> EntityType.Builder.<WebShot>of(WebShot::new, MobCategory.MISC)
+                    .sized(0.4f, 0.4f)
+                    .clientTrackingRange(4)
+                    .updateInterval(10)
+                    .build(Infestation.id("web_shot").toString()));
+
+    /** The queen's and the Spitter's acid spit projectile. */
     public static final DeferredHolder<EntityType<?>, EntityType<AcidSpit>> ACID_SPIT = ModRegistries.ENTITY_TYPES.register("acid_spit",
             () -> EntityType.Builder.<AcidSpit>of(AcidSpit::new, MobCategory.MISC)
                     .sized(0.4f, 0.4f)
@@ -88,6 +109,7 @@ public final class ModEntities {
         event.put(WEAVER.get(), HiveWorker.createWorkerAttributes().build());
         event.put(FORAGER.get(), HiveWorker.createWorkerAttributes().build());
         event.put(CORPSE_BEETLE.get(), CorpseBeetle.createAttributes().build());
+        event.put(SPITTER.get(), Spitter.createAttributes().build());
         event.put(GRAZER.get(), HiveWorker.createWorkerAttributes().build());
         event.put(REPLETE.get(), HiveWorker.createWorkerAttributes().build());
     }

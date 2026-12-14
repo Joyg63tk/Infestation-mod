@@ -45,6 +45,13 @@ public final class ModItems {
     public static final DeferredItem<DeferredSpawnEggItem> REPLETE_SPAWN_EGG = ModRegistries.ITEMS.register("replete_spawn_egg",
             () -> new DeferredSpawnEggItem(ModEntities.REPLETE, 0xD08490, 0x5A1F66, new Item.Properties()));
 
+    public static final DeferredItem<DeferredSpawnEggItem> SPITTER_SPAWN_EGG = ModRegistries.ITEMS.register("spitter_spawn_egg",
+            () -> new DeferredSpawnEggItem(ModEntities.SPITTER, 0x76287E, 0xA6E22E, new Item.Properties()));
+
+    /** Dropped by Spitters: the gland that brews their acid. A crafting ingredient for later. */
+    public static final DeferredItem<Item> ACID_GLAND = ModRegistries.ITEMS.registerSimpleItem("acid_gland",
+            new Item.Properties());
+
     /**
      * Honeydew bottled from a Grazer. Drunk like honey (it also cures poison), a little more filling; crafts into
      * sugar.

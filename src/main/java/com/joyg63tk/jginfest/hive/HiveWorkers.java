@@ -8,7 +8,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * A hive's population of workers, soldiers and livestock. The hive counts its Weavers, Foragers, Corpse Beetles,
- * Grazers and Repletes in its {@link HiveRegistry} record,
+ * Spitters, Grazers and Repletes in its {@link HiveRegistry} record,
  * whether they are walking about in the world or not (an unloaded or sleeping hive keeps them "inside").
  * The core brings the count to life while the hive is awake; a worker killed for real lowers the count, and
  * the queen lays a replacement every hatchMinutes of hive time until the count is full again.
@@ -21,6 +21,8 @@ public final class HiveWorkers {
         WEAVER, FORAGER,
         /** The hive's soldier caste. */
         CORPSE_BEETLE,
+        /** Ranged sentries, tier 2 and up. */
+        SPITTER,
         /** Livestock that lives in grazer pens and makes honeydew. */
         GRAZER,
         /** Living storage in scavenger stashes that trades with players. */
@@ -38,7 +40,7 @@ public final class HiveWorkers {
     }
 
     /** The order the queen replaces lost hive members in: food first, then guards, builders and the rest. */
-    private static final Kind[] BREED_ORDER = {Kind.FORAGER, Kind.CORPSE_BEETLE, Kind.WEAVER, Kind.GRAZER, Kind.REPLETE};
+    private static final Kind[] BREED_ORDER = {Kind.FORAGER, Kind.CORPSE_BEETLE, Kind.SPITTER, Kind.WEAVER, Kind.GRAZER, Kind.REPLETE};
 
     private HiveWorkers() {}
 
@@ -48,6 +50,7 @@ public final class HiveWorkers {
             case WEAVER -> InfestationConfig.WEAVERS_PER_TIER;
             case FORAGER -> InfestationConfig.FORAGERS_PER_TIER;
             case CORPSE_BEETLE -> InfestationConfig.CORPSE_BEETLES_PER_TIER;
+            case SPITTER -> InfestationConfig.SPITTERS_PER_TIER;
             case GRAZER -> InfestationConfig.GRAZERS_PER_TIER;
             case REPLETE -> InfestationConfig.REPLETES_PER_TIER;
         }, tier);
@@ -60,12 +63,14 @@ public final class HiveWorkers {
         if (record.weavers < 0) record.weavers = wanted(Kind.WEAVER, record.tier);
         if (record.foragers < 0) record.foragers = wanted(Kind.FORAGER, record.tier);
         if (record.corpseBeetles < 0) record.corpseBeetles = wanted(Kind.CORPSE_BEETLE, record.tier);
+        if (record.spitters < 0) record.spitters = wanted(Kind.SPITTER, record.tier);
         if (record.grazers < 0) record.grazers = wanted(Kind.GRAZER, record.tier);
         if (record.repletes < 0) record.repletes = wanted(Kind.REPLETE, record.tier);
         return switch (kind) {
             case WEAVER -> record.weavers;
             case FORAGER -> record.foragers;
             case CORPSE_BEETLE -> record.corpseBeetles;
+            case SPITTER -> record.spitters;
             case GRAZER -> record.grazers;
             case REPLETE -> record.repletes;
         };
@@ -76,6 +81,7 @@ public final class HiveWorkers {
             case WEAVER -> record.weavers = value;
             case FORAGER -> record.foragers = value;
             case CORPSE_BEETLE -> record.corpseBeetles = value;
+            case SPITTER -> record.spitters = value;
             case GRAZER -> record.grazers = value;
             case REPLETE -> record.repletes = value;
         }
@@ -102,7 +108,7 @@ public final class HiveWorkers {
 
     /**
      * Runs the queen's brood for {@code ticks} of hive time: one missing hive member comes back every hatchMinutes,
-     * Foragers first (the hive is hungry), then Corpse Beetles (its guard), Weavers, Grazers and Repletes. A
+     * Foragers first (the hive is hungry), then Corpse Beetles and Spitters (its guard), Weavers, Grazers and Repletes. A
      * sterilized hive lays no more eggs.
      *
      * @return true if the population changed

@@ -481,6 +481,59 @@ public final class InfestationConfig {
         BUILDER.pop(); // corpse_beetle
     }
 
+    // ------------------------------------------------------------------ spitter (ranged sentry)
+    static {
+        BUILDER.comment("Spitters: the hive's ranged sentries (tier 2 and up). Spitting spiders that must plant themselves to fire.",
+                "Planted, a Spitter cannot walk and turns slowly, so flanking it works. It fires every 3 seconds, and every",
+                "fourth shot is a silk wad that lands as a web trap: a player who steps on the trap is wrapped in cobwebs.",
+                "A player carrying a Royal Pheromone Gland is left alone unless they attack. Stat changes apply to Spitters",
+                "already in the world the next time they load.").push("spitter");
+    }
+
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> SPITTERS_PER_TIER = BUILDER
+            .comment("Spitters a hive keeps at tiers 1 to 4, before the hive size multiplier. Tier 5 uses the tier 4 value.",
+                    "The queen replaces lost ones like workers (see workers.hatchMinutes).")
+            .defineList("perTier", List.of(0, 2, 4, 6), () -> 0, o -> o instanceof Integer i && i >= 0 && i <= 200);
+
+    public static final ModConfigSpec.DoubleValue SPITTER_HEALTH = BUILDER
+            .defineInRange("health", 24.0, 1.0, 10000.0);
+
+    public static final ModConfigSpec.DoubleValue SPITTER_ARMOR = BUILDER
+            .comment("Armor points (a full diamond set is 20; values above 30 are capped by the game).")
+            .defineInRange("armor", 4.0, 0.0, 30.0);
+
+    public static final ModConfigSpec.DoubleValue SPITTER_DAMAGE = BUILDER
+            .comment("Attack damage. An acid shot deals this times acidMultiplier.")
+            .defineInRange("attackDamage", 5.0, 0.0, 10000.0);
+
+    public static final ModConfigSpec.DoubleValue SPITTER_ACID_MULTIPLIER = BUILDER
+            .comment("Acid shot damage as a multiple of attack damage.")
+            .defineInRange("acidMultiplier", 1.0, 0.0, 100.0);
+
+    public static final ModConfigSpec.DoubleValue SPITTER_SPEED = BUILDER
+            .comment("Movement speed (a skeleton is 0.25).")
+            .defineInRange("movementSpeed", 0.25, 0.0, 1.0);
+
+    public static final ModConfigSpec.DoubleValue SPITTER_RANGE = BUILDER
+            .comment("How far a Spitter fires, in blocks. It plants itself once its target is within 85% of this.")
+            .defineInRange("range", 16.0, 4.0, 64.0);
+
+    public static final ModConfigSpec.IntValue SPITTER_GUARD_RANGE = BUILDER
+            .comment("How far past the edge of its hive a Spitter follows intruders, in blocks.")
+            .defineInRange("guardRange", 16, 0, 128);
+
+    public static final ModConfigSpec.IntValue SPITTER_WEB_TRAP_SECONDS = BUILDER
+            .comment("Seconds a web trap stays on the ground before it falls apart.")
+            .defineInRange("webTrapSeconds", 180, 1, 3600);
+
+    public static final ModConfigSpec.IntValue SPITTER_TRAP_WEB_SECONDS = BUILDER
+            .comment("Seconds the cobwebs of a sprung web trap hold before they vanish.")
+            .defineInRange("trapCobwebSeconds", 20, 1, 3600);
+
+    static {
+        BUILDER.pop(); // spitter
+    }
+
     // ------------------------------------------------------------------ grazer (livestock)
     static {
         BUILDER.comment("Grazers: the hive's livestock, flat aphids that live in grazer pens (tier 2 and up) and bead honeydew from",

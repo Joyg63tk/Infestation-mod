@@ -55,7 +55,7 @@ public final class HiveRegistry extends SavedData {
          * Population: how many Weavers, Foragers, Corpse Beetles, Grazers and Repletes the hive has, alive in the world or waiting
          * in the hive while it is not loaded. -1 until first set (a new hive starts with a full brood).
          */
-        public int weavers = -1, foragers = -1, corpseBeetles = -1, grazers = -1, repletes = -1;
+        public int weavers = -1, foragers = -1, corpseBeetles = -1, spitters = -1, grazers = -1, repletes = -1;
         /** Hive time banked towards the queen's next replacement worker, in ticks. */
         public long brood;
 
@@ -228,6 +228,7 @@ public final class HiveRegistry extends SavedData {
             t.putInt("Weavers", r.weavers);
             t.putInt("Foragers", r.foragers);
             t.putInt("CorpseBeetles", r.corpseBeetles);
+            t.putInt("Spitters", r.spitters);
             t.putInt("Grazers", r.grazers);
             t.putInt("Repletes", r.repletes);
             t.putLong("Brood", r.brood);
@@ -268,6 +269,7 @@ public final class HiveRegistry extends SavedData {
             r.weavers = t.contains("Weavers") ? t.getInt("Weavers") : -1;
             r.foragers = t.contains("Foragers") ? t.getInt("Foragers") : -1;
             r.corpseBeetles = t.contains("CorpseBeetles") ? t.getInt("CorpseBeetles") : -1;
+            r.spitters = t.contains("Spitters") ? t.getInt("Spitters") : -1;
             r.grazers = t.contains("Grazers") ? t.getInt("Grazers") : -1;
             r.repletes = t.contains("Repletes") ? t.getInt("Repletes") : -1;
             r.brood = t.getLong("Brood");
