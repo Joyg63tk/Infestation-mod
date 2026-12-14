@@ -13,4 +13,15 @@ public interface HiveDweller extends HiveBound {
 
     /** Makes this mob one of the hive's; called by the core when it hatches it. */
     void bindToHive(BlockPos core);
+
+    /**
+     * Makes this wild arthropod one of the hive's without counting it: a hive claims a wild arthropod that spawns
+     * in its territory. A claimed mob belongs to the hive (killing it discovers the hive, hurting it angers the
+     * hive, soldiers guard it) but stays out of the hive's population counts, so its death costs the hive nothing
+     * and the queen never replaces it. It despawns like any wild mob, and stays out when its hive sleeps.
+     */
+    void claimForHive(BlockPos core);
+
+    /** True if a hive claimed this mob as a wild arthropod (see {@link #claimForHive}). */
+    boolean isClaimed();
 }

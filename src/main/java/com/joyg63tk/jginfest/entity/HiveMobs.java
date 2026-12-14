@@ -104,6 +104,15 @@ public final class HiveMobs {
      * Keeps a dweller in step with its hive: one whose hive is asleep or unloaded goes back inside, one whose
      * hive was destroyed is left on its own, and one that just loaded signs in with its core.
      */
+    public static HiveStatus checkHive(ServerLevel level, Mob mob, @Nullable BlockPos hiveCore, boolean adopted, boolean claimed) {
+        // A claimed wild arthropod is not in the hive's count: it never signs in with the core and never goes inside.
+        if (hiveCore != null && claimed) {
+            if (!level.isLoaded(hiveCore)) return HiveStatus.STAY;
+            return level.getBlockEntity(hiveCore) instanceof HiveCoreBlockEntity ? HiveStatus.STAY : HiveStatus.ORPHANED;
+        }
+        return checkHive(level, mob, hiveCore, adopted);
+    }
+
     public static HiveStatus checkHive(ServerLevel level, Mob mob, @Nullable BlockPos hiveCore, boolean adopted) {
         if (hiveCore == null) return HiveStatus.STAY;
         if (!level.isLoaded(hiveCore)) return HiveStatus.GO_INSIDE;

@@ -369,6 +369,12 @@ public final class InfestationConfig {
                     "With every Forager alive it grows at full speed; each Forager lost slows it down.")
             .defineInRange("foodBaseline", 0.3, 0.0, 1.0);
 
+    public static final ModConfigSpec.IntValue MAX_LIVE_MEMBERS = BUILDER
+            .comment("The most members (workers, soldiers and livestock of every kind together) one hive has out in the",
+                    "world at once. The rest of its count waits inside until some die or go back in. Lower it on busy",
+                    "servers or with a large sizeMultiplier. 0 means no limit. Wild arthropods a hive claimed don't count.")
+            .defineInRange("maxLiveMembers", 64, 0, 1000);
+
     public static final ModConfigSpec.DoubleValue PUPA_HATCH_MINUTES = BUILDER
             .comment("Minutes a pupa egg takes to hatch. A player lays one by using a Worker Pupa on a passive arthropod",
                     "(Weaver, Forager, Grazer, Replete); it hatches into that kind. Hive arthropods cannot be bred any other way.")
@@ -630,6 +636,92 @@ public final class InfestationConfig {
 
     static {
         BUILDER.pop(); // replete
+    }
+
+    // ------------------------------------------------------------------ wild spawns
+    static {
+        BUILDER.comment("Wild arthropods: hive mobs that spawn out in the world on their own, so players meet arthropods",
+                "far from any hive. Each list entry is 'id,weight,minGroup,maxGroup,minDay,minDistance':",
+                "  id           an entity id (mobs from other mods work; unknown ids are skipped with a warning)",
+                "  weight       how often it is picked compared to the other entries that are unlocked",
+                "  minGroup/maxGroup  how many spawn together",
+                "  minDay       in-game days the world must have run before it can spawn (0 = from the start)",
+                "  minDistance  blocks from world spawn before it can spawn, so dangerous kinds stay away from spawn",
+                "Everything after the id is optional (defaults: weight 1, group 1-1, day 0, distance 0).",
+                "A wild arthropod that spawns inside a loaded hive's territory is claimed by that hive (checked once,",
+                "when it spawns): it belongs to the hive, so killing it discovers the hive, but it does not count",
+                "towards the hive's population and the queen never replaces it.").push("wild_spawns");
+    }
+
+    public static final ModConfigSpec.BooleanValue WILD_SPAWNS = BUILDER
+            .comment("Turns wild arthropod spawning on or off. It also follows the doMobSpawning game rule, and hostile",
+                    "entries don't spawn on Peaceful.")
+            .define("enabled", true);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> WILD_DIMENSIONS = BUILDER
+            .comment("Dimensions wild arthropods spawn in.")
+            .defineListAllowEmpty("dimensions", List.of("minecraft:overworld"), () -> "", o -> o instanceof String);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> WILD_DAY_ENTRIES = BUILDER
+            .comment("Daytime spawns: passive arthropods and low-danger hostiles. They spawn by day on ground open to",
+                    "the sky, in any light.")
+            .defineListAllowEmpty("dayEntries", List.of("jginfest:grazer,1,1,3,0,0"), () -> "", o -> o instanceof String);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> WILD_DARK_ENTRIES = BUILDER
+            .comment("Dark spawns: they follow vanilla's monster rules, so they spawn wherever it is dark enough for a",
+                    "zombie: on the surface at night, and in caves at any time. Hostile mobs here count towards",
+                    "vanilla's monster cap like any monster.")
+            .defineListAllowEmpty("darkEntries", List.of(
+                    "jginfest:corpse_beetle,3,1,2,0,0",
+                    "jginfest:spitter,2,1,1,3,600"), () -> "", o -> o instanceof String);
+
+    public static final ModConfigSpec.IntValue WILD_DAY_CAP = BUILDER
+            .comment("Most day-list arthropods within capRadius of a player before no more day spawns happen near them.")
+            .defineInRange("dayCap", 4, 0, 200);
+
+    public static final ModConfigSpec.IntValue WILD_NIGHT_CAP = BUILDER
+            .comment("Most dark-list arthropods within capRadius of a player at night.")
+            .defineInRange("nightCap", 10, 0, 200);
+
+    public static final ModConfigSpec.IntValue WILD_CAVE_CAP = BUILDER
+            .comment("Most dark-list arthropods within capRadius of a player by day (they can only be in caves then).")
+            .defineInRange("caveCap", 5, 0, 200);
+
+    public static final ModConfigSpec.IntValue WILD_CAP_RADIUS = BUILDER
+            .comment("Radius around each player, in blocks, that the caps count arthropods in.")
+            .defineInRange("capRadius", 64, 16, 256);
+
+    public static final ModConfigSpec.IntValue WILD_INTERVAL = BUILDER
+            .comment("Ticks between spawn attempts around each player (20 ticks = 1 second). Lower means caps fill faster.")
+            .defineInRange("intervalTicks", 40, 1, 12000);
+
+    public static final ModConfigSpec.DoubleValue WILD_DAY_CHANCE = BUILDER
+            .comment("Chance that a spawn attempt for the day list goes ahead. Passive arthropods don't despawn, like",
+                    "cows, so keep this low.")
+            .defineInRange("dayChance", 0.1, 0.0, 1.0);
+
+    public static final ModConfigSpec.DoubleValue WILD_DARK_CHANCE = BUILDER
+            .comment("Chance that a spawn attempt for the dark list goes ahead.")
+            .defineInRange("darkChance", 0.5, 0.0, 1.0);
+
+    public static final ModConfigSpec.IntValue WILD_MIN_DISTANCE = BUILDER
+            .comment("Wild arthropods spawn at least this far from every player, in blocks...")
+            .defineInRange("minPlayerDistance", 24, 0, 128);
+
+    public static final ModConfigSpec.IntValue WILD_MAX_DISTANCE = BUILDER
+            .comment("...and at most this far from the player they spawn around. Keep it below capRadius.")
+            .defineInRange("maxPlayerDistance", 56, 8, 128);
+
+    public static final ModConfigSpec.BooleanValue WILD_CLAIM = BUILDER
+            .comment("Loaded hives claim wild arthropods that spawn in their territory.")
+            .define("hivesClaim", true);
+
+    public static final ModConfigSpec.IntValue WILD_CLAIM_MARGIN = BUILDER
+            .comment("A hive's territory reaches this many blocks past its farthest room, at every height.")
+            .defineInRange("claimMargin", 32, 0, 256);
+
+    static {
+        BUILDER.pop(); // wild_spawns
     }
 
     static final ModConfigSpec SPEC = BUILDER.build();

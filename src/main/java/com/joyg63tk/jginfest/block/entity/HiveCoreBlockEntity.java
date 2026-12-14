@@ -1060,6 +1060,7 @@ public class HiveCoreBlockEntity extends BlockEntity {
         if (set.contains(mob.getUUID())) return true;
         prune(level, dweller.kind());
         if (set.size() >= HiveWorkers.population(record, dweller.kind())) return false;
+        if (atLiveCap()) return false;
         set.add(mob.getUUID());
         return true;
     }
@@ -1069,12 +1070,25 @@ public class HiveCoreBlockEntity extends BlockEntity {
         HivePlan plan = plan();
         if (plan == null) return;
         HiveRegistry.Record record = HiveRegistry.get(level).ensure(worldPosition, displayTier());
+        for (HiveWorkers.Kind kind : HiveWorkers.Kind.values()) prune(level, kind);
         for (HiveWorkers.Kind kind : HiveWorkers.Kind.values()) {
-            prune(level, kind);
             // Soldiers are monsters: on Peaceful they would vanish as soon as they hatched.
             if ((kind == HiveWorkers.Kind.CORPSE_BEETLE || kind == HiveWorkers.Kind.SPITTER) && level.getDifficulty() == Difficulty.PEACEFUL) continue;
+            if (atLiveCap()) return;
             if (liveWorkers(kind) < HiveWorkers.population(record, kind)) hatch(level, plan, kind);
         }
+    }
+
+    /**
+     * True once the hive has [workers] maxLiveMembers members out in the world: the rest of its count waits
+     * inside until some of those die or go back in. Claimed wild arthropods are not hive members here.
+     */
+    private boolean atLiveCap() {
+        int cap = InfestationConfig.MAX_LIVE_MEMBERS.get();
+        if (cap <= 0) return false;
+        int total = 0;
+        for (Set<UUID> set : liveWorkers.values()) total += set.size();
+        return total >= cap;
     }
 
     private void hatch(ServerLevel level, HivePlan plan, HiveWorkers.Kind kind) {
@@ -1360,6 +1374,40 @@ public class HiveCoreBlockEntity extends BlockEntity {
         if (plan == null) return;
         closingDoors = !HiveMaintenance.closeDoors(level, plan, tier, new HashSet<>(builtParts()));
         setChanged();
+    }
+
+    /**
+     * How far the hive reaches from its core, horizontally: out to the far edge of its farthest planned room
+     * (built or not yet built), at least 8 blocks.
+     */
+    public double reachRadius() {
+        HivePlan plan = plan();
+        double far = 8;
+        if (plan == null) return far;
+        for (PlannedRoom room : plan.rooms) {
+            double dx = room.cx - worldPosition.getX(), dz = room.cz - worldPosition.getZ();
+            far = Math.max(far, Math.sqrt(dx * dx + dz * dz) + Math.max(room.innerWidth, room.innerDepth) / 2.0);
+        }
+        return far;
+    }
+
+    /**
+     * The loaded hive whose territory holds the position, or null: a hive's territory is every height within
+     * {@code margin} blocks of its reach (see {@link #reachRadius}). Where territories overlap the nearest core wins.
+     */
+    @Nullable
+    public static HiveCoreBlockEntity territoryAt(ServerLevel level, BlockPos pos, int margin) {
+        HiveCoreBlockEntity best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (HiveCoreBlockEntity core : loadedCores(level)) {
+            BlockPos c = core.getBlockPos();
+            double dx = pos.getX() - c.getX(), dz = pos.getZ() - c.getZ();
+            double dist = Math.sqrt(dx * dx + dz * dz);
+            if (dist > 1024 || dist > core.reachRadius() + margin || dist >= bestDist) continue;
+            best = core;
+            bestDist = dist;
+        }
+        return best;
     }
 
     /** True if the position lies in one of this hive's built rooms or tunnels (walls included). */
