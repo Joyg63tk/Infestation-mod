@@ -605,8 +605,8 @@ public final class InfestationConfig {
 
     // ------------------------------------------------------------------ swarmling (swarm biter)
     static {
-        BUILDER.comment("Swarmlings: small, fast brood ants that fight hit and run. Out of reach they walk; closing in they switch to",
-                "fast zigzag hops, bite, hop away and circle back for another pass, which makes them hard to hit and to shoot.",
+        BUILDER.comment("Swarmlings: small, fast brood ants that fight hit and run. While they have a target they move only in fast",
+                "zigzag hops: they hop in, bite, hop away and circle back for another pass, which makes them hard to hit and shoot.",
                 "One alone is weak; they are dangerous in numbers. Hives hatch them while a clutch mound stands. Stat changes",
                 "apply to Swarmlings already in the world the next time they load.").push("swarmling");
     }
@@ -634,10 +634,6 @@ public final class InfestationConfig {
     public static final ModConfigSpec.DoubleValue SWARMLING_HOP_SPEED = BUILDER
             .comment("How far each zigzag hop carries it: horizontal launch speed in blocks per tick.")
             .defineInRange("hopSpeed", 0.42, 0.0, 3.0);
-
-    public static final ModConfigSpec.DoubleValue SWARMLING_HOP_RANGE = BUILDER
-            .comment("Distance to its target, in blocks, at which it stops walking and starts hopping in.")
-            .defineInRange("hopRange", 8.0, 2.0, 32.0);
 
     public static final ModConfigSpec.IntValue SWARMLING_GUARD_RANGE = BUILDER
             .comment("How far past the edge of its hive a Swarmling chases intruders, in blocks.")

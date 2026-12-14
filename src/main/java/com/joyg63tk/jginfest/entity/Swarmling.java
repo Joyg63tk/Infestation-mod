@@ -40,6 +40,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.block.WebBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import software.bernie.geckolib.animatable.GeoEntity;
@@ -55,9 +56,10 @@ import java.util.EnumSet;
 /**
  * The Swarmling, a just-hatched brood ant: small, fast and weak. It fills the silverfish's role.
  * <p>
- * It fights hit and run. Far from its target it walks; within hopRange it switches to fast zigzag hops, each one
- * angled off to the other side, so it is hard to hit or shoot. Up close it bites, hops away a few times, circles
- * around its target and comes back for another pass. One alone is a nuisance; a swarm is dangerous.
+ * It fights hit and run. Whenever it has a target it moves only in fast zigzag hops, each one angled off to the
+ * other side, so it is hard to hit or shoot; it steers the hops along its path, so it still finds its way round
+ * walls. Up close it bites, hops away a few times, circles around its target and comes back for another pass. With
+ * no target it walks. One alone is a nuisance; a swarm is dangerous.
  * <p>
  * Hives keep a swarm (swarmlings.perTier) and the queen only replaces lost ones while a clutch mound stands. A lone
  * one also spawns in the wild by day, as the low-danger daytime hostile. One from a spawn egg has no hive.
@@ -76,7 +78,7 @@ public class Swarmling extends Monster implements GeoEntity, HiveDweller {
     /** How far past its hitbox its jaws reach. */
     private static final double MELEE_REACH = 0.7;
     /** Upward speed of a hop: a low, quick bound. */
-    private static final double HOP_UP = 0.34;
+    private static final double HOP_UP = 0.34, HOP_UP_HIGH = 0.52;
     private static final int HIVE_CHECK_EVERY = 20;
     private static final double ALARM_RANGE = 12;
 
@@ -240,13 +242,11 @@ public class Swarmling extends Monster implements GeoEntity, HiveDweller {
         yBodyRot = yHeadRot = yaw;
     }
 
-    /**
-     * Hit and run: walk in, zigzag-hop the last stretch, bite, hop away, circle around the target and come back.
-     */
+    /** Hit and run: zigzag-hop in, bite, hop away, circle around the target and come back. */
     private final class HitAndRunGoal extends Goal {
-        private enum Phase { APPROACH, HOP_IN, BITE, HOP_OUT, CIRCLE }
+        private enum Phase { HOP_IN, BITE, HOP_OUT, CIRCLE }
 
-        private Phase phase = Phase.APPROACH;
+        private Phase phase = Phase.HOP_IN;
         private int ticks;
         /** Ticks to wait on the ground before the next hop. */
         private int hopWait;
@@ -254,9 +254,9 @@ public class Swarmling extends Monster implements GeoEntity, HiveDweller {
         /** Which way the next hop swerves: +1 or -1. */
         private int side = 1;
         private int hopsLeft;
-        private int hopsIn;
-        /** Ticks it walks instead of hopping, to get around something its hops keep running into. */
-        private int walkFor;
+        /** The way to its target, refreshed every few ticks; it hops from node to node along it. */
+        @Nullable
+        private Path path;
         private int circleDir = 1;
         private float circleAngle;
         private int outside;
@@ -283,22 +283,23 @@ public class Swarmling extends Monster implements GeoEntity, HiveDweller {
 
         @Override
         public void start() {
-            setPhase(Phase.APPROACH);
+            setPhase(Phase.HOP_IN);
             outside = 0;
-            walkFor = 0;
+            path = null;
         }
 
         @Override
         public void stop() {
-            setPhase(Phase.APPROACH);
+            setPhase(Phase.HOP_IN);
             entityData.set(HOPPING, false);
+            path = null;
             getNavigation().stop();
         }
 
         private void setPhase(Phase p) {
             phase = p;
             ticks = 0;
-            entityData.set(HOPPING, p == Phase.HOP_IN || p == Phase.HOP_OUT || p == Phase.CIRCLE);
+            entityData.set(HOPPING, p != Phase.BITE);
         }
 
         @Override
@@ -321,32 +322,14 @@ public class Swarmling extends Monster implements GeoEntity, HiveDweller {
             getLookControl().setLookAt(t, 30f, 30f);
             double gap = edgeDistance(t);
             switch (phase) {
-                case APPROACH -> {
-                    if (walkFor > 0) walkFor--;
-                    if (walkFor <= 0 && gap <= InfestationConfig.SWARMLING_HOP_RANGE.get()) {
-                        getNavigation().stop();
-                        hopsIn = 0;
-                        setPhase(Phase.HOP_IN);
-                        return;
-                    }
-                    if (gap <= MELEE_REACH) {
-                        startBite();
-                        return;
-                    }
-                    if (getNavigation().isDone() || tickCount % 10 == 0) getNavigation().moveTo(t, 1.1);
-                }
                 case HOP_IN -> {
                     if (gap <= MELEE_REACH) {
                         startBite();
                         return;
                     }
-                    if (hop(t.getX() - getX(), t.getZ() - getZ(), 30f, 1.0)) {
-                        // Hopping into a wall over and over: walk around it for a bit.
-                        if (++hopsIn > 12) {
-                            walkFor = 40;
-                            setPhase(Phase.APPROACH);
-                        }
-                    }
+                    Vec3 next = waypoint(t);
+                    // A higher hop to get up a step on its path.
+                    hop(next.x - getX(), next.z - getZ(), 30f, 1.0, next.y - getY() > 0.5 ? HOP_UP_HIGH : HOP_UP);
                 }
                 case BITE -> {
                     getNavigation().stop();
@@ -370,7 +353,7 @@ public class Swarmling extends Monster implements GeoEntity, HiveDweller {
                 case CIRCLE -> {
                     // Swing round the target at a few blocks, then dive back in.
                     if (hopsLeft <= 0 && onGround() && hopWait <= 0) {
-                        hopsIn = 0;
+                        path = null;
                         setPhase(Phase.HOP_IN);
                         return;
                     }
@@ -386,10 +369,32 @@ public class Swarmling extends Monster implements GeoEntity, HiveDweller {
         }
 
         /**
+         * Where to hop next on the way to {@code t}: the next node of its path, or straight at it when the path is
+         * clear or it has none. The path is refreshed every 10 ticks.
+         */
+        private Vec3 waypoint(LivingEntity t) {
+            if (path == null || ticks % 10 == 0) path = getNavigation().createPath(t, 0);
+            if (path == null || path.isDone()) return t.position();
+            while (!path.isDone()) {
+                Vec3 node = Vec3.atBottomCenterOf(path.getNextNodePos());
+                if (node.distanceToSqr(getX(), node.y, getZ()) > 1.5 * 1.5) {
+                    // Far enough to be worth a hop; past the last node the target itself is the goal.
+                    return path.getNextNodeIndex() >= path.getNodeCount() - 2 ? t.position() : node;
+                }
+                path.advance();
+            }
+            return t.position();
+        }
+
+        /**
          * One hop along (dx, dz), swerved {@code swerve} degrees (give or take) to alternating sides. Only from the
          * ground, once it has steadied after the last landing. True if it hopped.
          */
         private boolean hop(double dx, double dz, float swerve, double speedScale) {
+            return hop(dx, dz, swerve, speedScale, HOP_UP);
+        }
+
+        private boolean hop(double dx, double dz, float swerve, double speedScale, double up) {
             getNavigation().stop();
             if (!onGround() || hopWait > 0) return false;
             double len = Math.sqrt(dx * dx + dz * dz);
@@ -399,7 +404,7 @@ public class Swarmling extends Monster implements GeoEntity, HiveDweller {
             double cos = Math.cos(angle), sin = Math.sin(angle);
             double hx = (dx * cos - dz * sin) / len, hz = (dx * sin + dz * cos) / len;
             double speed = InfestationConfig.SWARMLING_HOP_SPEED.get() * speedScale;
-            setDeltaMovement(hx * speed, HOP_UP, hz * speed);
+            setDeltaMovement(hx * speed, up, hz * speed);
             hasImpulse = true;
             face(hx, hz);
             hopWait = 3;
