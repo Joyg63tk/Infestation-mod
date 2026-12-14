@@ -80,6 +80,8 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
     private BlockPos hiveCore;
     /** Signed in with its hive core since it was loaded or hatched. */
     private boolean adopted;
+    /** A wild arthropod its hive claimed at spawn: not in the hive's count (see {@link HiveDweller#claimForHive}). */
+    private boolean claimed;
 
     /** The room the worker keeps to (Grazers their pen, Repletes their stash), or null to roam the whole hive. */
     @Nullable
@@ -180,6 +182,18 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
     }
 
     @Override
+    public void claimForHive(BlockPos core) {
+        this.hiveCore = core.immutable();
+        this.claimed = true;
+        this.adopted = true;
+    }
+
+    @Override
+    public boolean isClaimed() {
+        return claimed;
+    }
+
+    @Override
     @Nullable
     public BlockPos hiveCore() {
         return hiveCore;
@@ -206,9 +220,12 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
     protected void leaveHive() {
         if (!(level() instanceof ServerLevel level) || hiveCore == null) return;
         HiveCoreBlockEntity core = core();
-        if (core != null) core.forget(kind(), getUUID());
-        HiveWorkers.onDied(level, hiveCore, kind());
+        if (!claimed) {
+            if (core != null) core.forget(kind(), getUUID());
+            HiveWorkers.onDied(level, hiveCore, kind());
+        }
         hiveCore = null;
+        claimed = false;
         home = null;
         clearRestriction();
     }
@@ -217,10 +234,13 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
     public void sendOnErrand(BlockPos site) {}
 
     private void checkHive(ServerLevel level) {
-        switch (HiveMobs.checkHive(level, this, hiveCore, adopted)) {
+        switch (HiveMobs.checkHive(level, this, hiveCore, adopted, claimed)) {
             case ADOPTED -> adopted = true;
             case GO_INSIDE -> discard();
-            case ORPHANED -> hiveCore = null; // the hive was eradicated: its workers scatter
+            case ORPHANED -> { // the hive was eradicated: its workers scatter
+                hiveCore = null;
+                claimed = false;
+            }
             case STAY -> {}
         }
     }
@@ -228,7 +248,7 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
     @Override
     public void die(DamageSource source) {
         super.die(source);
-        if (level() instanceof ServerLevel level && hiveCore != null) HiveWorkers.onDied(level, hiveCore, kind());
+        if (level() instanceof ServerLevel level && hiveCore != null && !claimed) HiveWorkers.onDied(level, hiveCore, kind());
     }
 
     // ------------------------------------------------------------------ AI
@@ -387,6 +407,7 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         if (hiveCore != null) tag.putLong("HiveCore", hiveCore.asLong());
+        if (claimed) tag.putBoolean("Claimed", true);
         if (home != null) {
             tag.putLong("Home", home.asLong());
             tag.putInt("HomeRadius", homeRadius);
@@ -398,6 +419,7 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         hiveCore = tag.contains("HiveCore") ? BlockPos.of(tag.getLong("HiveCore")) : null;
+        claimed = hiveCore != null && tag.getBoolean("Claimed");
         adopted = false;
         if (tag.contains("Home")) setHome(BlockPos.of(tag.getLong("Home")), tag.getInt("HomeRadius"));
         setCargo(tag.getInt("Cargo"));

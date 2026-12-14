@@ -4,7 +4,6 @@ import com.joyg63tk.jginfest.InfestationConfig;
 import com.joyg63tk.jginfest.block.entity.HiveCoreBlockEntity;
 import com.joyg63tk.jginfest.hive.HiveWorkers;
 import com.joyg63tk.jginfest.hive.plan.HivePlan;
-import com.joyg63tk.jginfest.hive.plan.PlannedRoom;
 import com.joyg63tk.jginfest.registry.ModTags;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -99,6 +98,8 @@ public class Spitter extends Monster implements GeoEntity, HiveDweller {
     @Nullable
     private BlockPos hiveCore;
     private boolean adopted;
+    /** A wild arthropod its hive claimed at spawn: not in the hive's count (see {@link HiveDweller#claimForHive}). */
+    private boolean claimed;
     private boolean guardSet;
     /** Shots fired so far: decides which shot is the next web shot. */
     private int shots;
@@ -179,13 +180,26 @@ public class Spitter extends Monster implements GeoEntity, HiveDweller {
     }
 
     @Override
+    public void claimForHive(BlockPos core) {
+        this.hiveCore = core.immutable();
+        this.claimed = true;
+        this.adopted = true;
+        guardSet = false;
+    }
+
+    @Override
+    public boolean isClaimed() {
+        return claimed;
+    }
+
+    @Override
     @Nullable
     public BlockPos hiveCore() {
         return hiveCore;
     }
 
     private void checkHive(ServerLevel level) {
-        switch (HiveMobs.checkHive(level, this, hiveCore, adopted)) {
+        switch (HiveMobs.checkHive(level, this, hiveCore, adopted, claimed)) {
             case ADOPTED -> adopted = true;
             case GO_INSIDE -> {
                 discard();
@@ -193,6 +207,7 @@ public class Spitter extends Monster implements GeoEntity, HiveDweller {
             }
             case ORPHANED -> {
                 hiveCore = null;
+                claimed = false;
                 clearRestriction();
                 return;
             }
@@ -206,24 +221,19 @@ public class Spitter extends Monster implements GeoEntity, HiveDweller {
         if (hiveCore == null || !(level.getBlockEntity(hiveCore) instanceof HiveCoreBlockEntity core)) return;
         HivePlan plan = core.plan();
         if (plan == null) return;
-        double far = 8;
-        for (PlannedRoom room : plan.rooms) {
-            double dx = room.cx - hiveCore.getX(), dz = room.cz - hiveCore.getZ();
-            far = Math.max(far, Math.sqrt(dx * dx + dz * dz) + Math.max(room.innerWidth, room.innerDepth) / 2.0);
-        }
-        restrictTo(hiveCore, (int) Math.ceil(far) + InfestationConfig.SPITTER_GUARD_RANGE.get());
+        restrictTo(hiveCore, (int) Math.ceil(core.reachRadius()) + InfestationConfig.SPITTER_GUARD_RANGE.get());
         guardSet = true;
     }
 
     @Override
     public void die(DamageSource source) {
         super.die(source);
-        if (level() instanceof ServerLevel level && hiveCore != null) HiveWorkers.onDied(level, hiveCore, kind());
+        if (level() instanceof ServerLevel level && hiveCore != null && !claimed) HiveWorkers.onDied(level, hiveCore, kind());
     }
 
     @Override
     public boolean removeWhenFarAway(double distance) {
-        return hiveCore == null && super.removeWhenFarAway(distance);
+        return (hiveCore == null || claimed) && super.removeWhenFarAway(distance);
     }
 
     // ------------------------------------------------------------------ AI
@@ -547,6 +557,7 @@ public class Spitter extends Monster implements GeoEntity, HiveDweller {
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         if (hiveCore != null) tag.putLong("HiveCore", hiveCore.asLong());
+        if (claimed) tag.putBoolean("Claimed", true);
         tag.putInt("Shots", shots);
     }
 
@@ -554,10 +565,11 @@ public class Spitter extends Monster implements GeoEntity, HiveDweller {
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         hiveCore = tag.contains("HiveCore") ? BlockPos.of(tag.getLong("HiveCore")) : null;
+        claimed = hiveCore != null && tag.getBoolean("Claimed");
         shots = tag.getInt("Shots");
         adopted = false;
         guardSet = false;
-        if (hiveCore != null) setPersistenceRequired();
+        if (hiveCore != null && !claimed) setPersistenceRequired();
         applyStats();
     }
 
