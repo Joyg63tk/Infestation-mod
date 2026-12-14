@@ -48,5 +48,6 @@
   "entity.jginfest.replete": "Replete",
   "item.jginfest.grazer_spawn_egg": "Grazer Spawn Egg",
   "item.jginfest.replete_spawn_egg": "Replete Spawn Egg",
-  "item.jginfest.honeydew_bottle": "Honeydew Bottle"
+  "item.jginfest.honeydew_bottle": "Honeydew Bottle",
+  "block.jginfest.pupa_egg": "Pupa Egg"
 }

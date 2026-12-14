@@ -369,6 +369,11 @@ public final class InfestationConfig {
                     "With every Forager alive it grows at full speed; each Forager lost slows it down.")
             .defineInRange("foodBaseline", 0.3, 0.0, 1.0);
 
+    public static final ModConfigSpec.DoubleValue PUPA_HATCH_MINUTES = BUILDER
+            .comment("Minutes a pupa egg takes to hatch. A player lays one by using a Worker Pupa on a passive arthropod",
+                    "(Weaver, Forager, Grazer, Replete); it hatches into that kind. Hive arthropods cannot be bred any other way.")
+            .defineInRange("pupaHatchMinutes", 2.0, 0.05, 1000.0);
+
     public static final ModConfigSpec.IntValue FLEE_DISTANCE = BUILDER
             .comment("Workers run from players closer than this many blocks.")
             .defineInRange("fleeDistance", 6, 0, 32);

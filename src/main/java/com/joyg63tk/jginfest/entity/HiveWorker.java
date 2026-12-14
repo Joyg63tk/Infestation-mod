@@ -1,6 +1,9 @@
 package com.joyg63tk.jginfest.entity;
 
 import com.joyg63tk.jginfest.InfestationConfig;
+import com.joyg63tk.jginfest.block.PupaEggBlock;
+import com.joyg63tk.jginfest.registry.ModBlocks;
+import com.joyg63tk.jginfest.registry.ModItems;
 import com.joyg63tk.jginfest.block.entity.HiveCoreBlockEntity;
 import com.joyg63tk.jginfest.hive.HiveWorkers;
 import net.minecraft.core.BlockPos;
@@ -12,6 +15,11 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
@@ -272,6 +280,45 @@ public abstract class HiveWorker extends PathfinderMob implements GeoEntity, Hiv
     /** A hurt worker calls for help: hostile hive members nearby turn on the attacker. */
     private void raiseAlarm(Player attacker) {
         HiveMobs.raiseAlarm(this, attacker, ALARM_RANGE);
+    }
+
+    // ------------------------------------------------------------------ pupae
+
+    /**
+     * A Worker Pupa used on the worker becomes an egg beside it that hatches into the same kind (see
+     * {@link PupaEggBlock}). Hive arthropods cannot be bred; this is how players grow their livestock.
+     */
+    @Override
+    protected InteractionResult mobInteract(Player player, InteractionHand hand) {
+        ItemStack held = player.getItemInHand(hand);
+        PupaEggBlock.Hatchling kind = PupaEggBlock.Hatchling.of(getType());
+        if (!held.is(ModItems.WORKER_PUPA.get()) || kind == null) return super.mobInteract(player, hand);
+        if (level().isClientSide) return InteractionResult.SUCCESS;
+        BlockPos spot = eggSpot();
+        if (spot == null) return InteractionResult.FAIL;
+        level().setBlock(spot, ModBlocks.PUPA_EGG.get().defaultBlockState().setValue(PupaEggBlock.KIND, kind), Block.UPDATE_ALL);
+        level().playSound(null, spot, SoundEvents.FROGSPAWN_PLACE, SoundSource.NEUTRAL, 1.0f, 1.0f);
+        if (!player.getAbilities().instabuild) held.shrink(1);
+        return InteractionResult.CONSUME;
+    }
+
+    /** A free spot on solid ground next to the worker for an egg, or null if there is none. */
+    @Nullable
+    private BlockPos eggSpot() {
+        BlockPos at = blockPosition();
+        for (int r = 1; r <= 2; r++) {
+            for (int dy = 0; dy >= -1; dy--) {
+                for (int dx = -r; dx <= r; dx++) {
+                    for (int dz = -r; dz <= r; dz++) {
+                        if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
+                        BlockPos p = at.offset(dx, dy, dz);
+                        if (level().getBlockState(p).canBeReplaced()
+                                && ModBlocks.PUPA_EGG.get().defaultBlockState().canSurvive(level(), p)) return p;
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------ hazards

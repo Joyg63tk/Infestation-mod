@@ -14,8 +14,8 @@ public final class ModItems {
             new Item.Properties().rarity(Rarity.RARE));
 
     /**
-     * Dropped by brood sacks in the queen chamber. Will be incubated into the worker arthropod the player
-     * chooses, to move or grow their livestock (incubation arrives with the worker mobs).
+     * Dropped by brood sacks in the queen chamber. Used on a passive arthropod (Weaver, Forager, Grazer, Replete) it
+     * becomes an egg next to it that hatches into that kind: the only way players grow their livestock.
      */
     public static final DeferredItem<Item> WORKER_PUPA = ModRegistries.ITEMS.registerSimpleItem("worker_pupa",
             new Item.Properties().stacksTo(16).rarity(Rarity.UNCOMMON));
