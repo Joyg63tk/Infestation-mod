@@ -605,7 +605,7 @@ public final class InfestationConfig {
 
     // ------------------------------------------------------------------ swarmling (swarm biter)
     static {
-        BUILDER.comment("Swarmlings: small, fast brood ants that fight hit and run. While they have a target they move only in fast",
+        BUILDER.comment("Swarmlings: small, spiny burr fleas that fight hit and run. While they have a target they move only in fast",
                 "zigzag hops: they hop in, bite, hop away and circle back for another pass, which makes them hard to hit and shoot.",
                 "One alone is weak; they are dangerous in numbers. Hives hatch them while a clutch mound stands. Stat changes",
                 "apply to Swarmlings already in the world the next time they load.").push("swarmling");

@@ -96,11 +96,11 @@ public final class ModEntities {
                     .clientTrackingRange(8)
                     .build(Infestation.id("lurker").toString()));
 
-    /** The Swarmling, a small, fast brood ant that fights hit and run, in numbers. */
+    /** The Swarmling, a small, spiny, fast-jumping burr flea that fights hit and run, in numbers. */
     public static final DeferredHolder<EntityType<?>, EntityType<Swarmling>> SWARMLING = ModRegistries.ENTITY_TYPES.register("swarmling",
             () -> EntityType.Builder.of(Swarmling::new, MobCategory.MONSTER)
-                    .sized(0.6f, 0.35f)
-                    .eyeHeight(0.25f)
+                    .sized(0.6f, 0.45f)
+                    .eyeHeight(0.3f)
                     .clientTrackingRange(8)
                     .build(Infestation.id("swarmling").toString()));
 

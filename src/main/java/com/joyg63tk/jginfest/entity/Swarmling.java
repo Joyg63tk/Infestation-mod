@@ -54,7 +54,8 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 import java.util.EnumSet;
 
 /**
- * The Swarmling, a just-hatched brood ant: small, fast and weak. It fills the silverfish's role.
+ * The Swarmling, a burr flea: a small round, spiny shell on a tick's short front legs and a flea's big jumping legs.
+ * Fast and weak, it fills the silverfish's role.
  * <p>
  * It fights hit and run. Whenever it has a target it moves only in fast zigzag hops, each one angled off to the
  * other side, so it is hard to hit or shoot; it steers the hops along its path, so it still finds its way round
