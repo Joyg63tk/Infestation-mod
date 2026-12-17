@@ -12,5 +12,13 @@ public final class ModTags {
     /** Blocks a hive is built from. Breaking one inside a hive counts as attacking it. */
     public static final TagKey<Block> HIVE_BLOCKS = TagKey.create(Registries.BLOCK, Infestation.id("hive_blocks"));
 
+    /** Blocks hive mobs never break when breaking into a player base: natural terrain by default. Vehicle blocks ignore it. */
+    public static final TagKey<Block> BREACH_IMMUNE = TagKey.create(Registries.BLOCK, Infestation.id("breach_immune"));
+    /**
+     * Vehicle blocks hive mobs go for first when they attack a vehicle, such as propellers, engines, balloons, wheels and
+     * tracks. Empty by default: modpacks fill it for the vehicle mods they use.
+     */
+    public static final TagKey<Block> PRIORITY_HULL_TARGETS = TagKey.create(Registries.BLOCK, Infestation.id("priority_hull_targets"));
+
     private ModTags() {}
 }

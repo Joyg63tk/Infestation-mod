@@ -3,6 +3,10 @@ package com.joyg63tk.jginfest.entity;
 import com.joyg63tk.jginfest.InfestationConfig;
 import com.joyg63tk.jginfest.registry.ModEntities;
 import com.joyg63tk.jginfest.registry.ModTags;
+import com.joyg63tk.jginfest.siege.HullDamage;
+import com.joyg63tk.jginfest.siege.SableCompat;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -18,6 +22,7 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -34,6 +39,13 @@ public class AcidSpit extends Projectile {
     private float damage;
     private int poisonTicks;
     private int poisonLevel = 1;
+    /** Block damage on a hit, as a multiple of {@link #damage} (0 = none). */
+    private float hullMultiplier;
+    /**
+     * Aimed at a wall shielding the target: the acid eats into any block it hits. Otherwise it only eats into vehicles,
+     * so a missed shot never melts the landscape.
+     */
+    private boolean siege;
 
     public AcidSpit(EntityType<? extends AcidSpit> type, Level level) {
         super(type, level);
@@ -43,6 +55,7 @@ public class AcidSpit extends Projectile {
     public AcidSpit(Level level, LivingEntity owner) {
         this(level, owner, InfestationConfig.QUEEN_SPIT_DAMAGE.get().floatValue(),
                 InfestationConfig.QUEEN_SPIT_POISON_SECONDS.get() * 20, InfestationConfig.QUEEN_SPIT_POISON_LEVEL.get());
+        this.hullMultiplier = InfestationConfig.QUEEN_SPIT_HULL_MULTIPLIER.get().floatValue();
     }
 
     public AcidSpit(Level level, LivingEntity owner, float damage, int poisonTicks, int poisonLevel) {
@@ -53,12 +66,21 @@ public class AcidSpit extends Projectile {
         this.poisonLevel = Math.max(1, poisonLevel);
     }
 
+    /** Sets how hard it eats into blocks, and whether it was aimed at a wall (see {@link #siege}). */
+    public AcidSpit hull(float multiplier, boolean siege) {
+        this.hullMultiplier = multiplier;
+        this.siege = siege;
+        return this;
+    }
+
     @Override
     protected void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putFloat("Damage", damage);
         tag.putInt("PoisonTicks", poisonTicks);
         tag.putInt("PoisonLevel", poisonLevel);
+        tag.putFloat("HullMultiplier", hullMultiplier);
+        tag.putBoolean("Siege", siege);
     }
 
     @Override
@@ -67,6 +89,8 @@ public class AcidSpit extends Projectile {
         damage = tag.getFloat("Damage");
         poisonTicks = tag.getInt("PoisonTicks");
         poisonLevel = Math.max(1, tag.getInt("PoisonLevel"));
+        hullMultiplier = tag.getFloat("HullMultiplier");
+        siege = tag.getBoolean("Siege");
     }
 
     @Override
@@ -111,6 +135,23 @@ public class AcidSpit extends Projectile {
         LivingEntity shooter = owner instanceof LivingEntity living ? living : null;
         if (target.hurt(damageSources().spit(this, shooter), damage) && target instanceof LivingEntity living && poisonTicks > 0) {
             living.addEffect(new MobEffectInstance(MobEffects.POISON, poisonTicks, poisonLevel - 1), owner);
+        }
+    }
+
+    /**
+     * Acid eats into the block it splashes: the block hit takes the full hull damage and the blocks around it a quarter.
+     * Vehicle blocks always; other blocks only when the shot was aimed at a wall (see {@link #siege}).
+     */
+    @Override
+    protected void onHitBlock(BlockHitResult result) {
+        super.onHitBlock(result);
+        if (!(level() instanceof ServerLevel level) || hullMultiplier <= 0 || !(getOwner() instanceof LivingEntity owner)) return;
+        BlockPos pos = result.getBlockPos();
+        float amount = damage * hullMultiplier;
+        if (siege || SableCompat.isVehicleBlock(level, pos)) HullDamage.hit(level, pos, amount, owner);
+        for (Direction d : Direction.values()) {
+            BlockPos side = pos.relative(d);
+            if (siege || SableCompat.isVehicleBlock(level, side)) HullDamage.hit(level, side, amount * 0.25f, owner);
         }
     }
 

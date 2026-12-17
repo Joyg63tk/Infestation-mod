@@ -340,6 +340,10 @@ public final class InfestationConfig {
             .comment("Movement speed (a zombie is 0.23). She is meant to crawl.")
             .defineInRange("movementSpeed", 0.14, 0.0, 1.0);
 
+    public static final ModConfigSpec.DoubleValue QUEEN_SPIT_HULL_MULTIPLIER = BUILDER
+            .comment("Block damage of her acid spit on vehicles, as a multiple of its damage (see block_damage).")
+            .defineInRange("spitHullMultiplier", 1.0, 0.0, 100.0);
+
     static {
         BUILDER.pop(); // queen
     }
@@ -483,6 +487,14 @@ public final class InfestationConfig {
             .comment("How far past the edge of its hive a Corpse Beetle chases intruders, in blocks.")
             .defineInRange("guardRange", 16, 0, 128);
 
+    public static final ModConfigSpec.DoubleValue CORPSE_BEETLE_HORN_HULL_MULTIPLIER = BUILDER
+            .comment("Block damage of the horn on a vehicle or wall in its way, as a multiple of the horn's damage (see block_damage).")
+            .defineInRange("hornHullMultiplier", 2.0, 0.0, 100.0);
+
+    public static final ModConfigSpec.DoubleValue CORPSE_BEETLE_BITE_HULL_MULTIPLIER = BUILDER
+            .comment("Block damage of the bite on a vehicle or wall in its way, as a multiple of the bite's damage (see block_damage).")
+            .defineInRange("biteHullMultiplier", 1.0, 0.0, 100.0);
+
     static {
         BUILDER.pop(); // corpse_beetle
     }
@@ -535,6 +547,11 @@ public final class InfestationConfig {
     public static final ModConfigSpec.IntValue SPITTER_TRAP_WEB_SECONDS = BUILDER
             .comment("Seconds the cobwebs of a sprung web trap hold before they vanish.")
             .defineInRange("trapCobwebSeconds", 20, 1, 3600);
+
+    public static final ModConfigSpec.DoubleValue SPITTER_ACID_HULL_MULTIPLIER = BUILDER
+            .comment("Block damage of acid on a vehicle or wall, as a multiple of the acid's damage (see block_damage). The blocks",
+                    "next to the one hit take a quarter of it.")
+            .defineInRange("acidHullMultiplier", 1.0, 0.0, 100.0);
 
     static {
         BUILDER.pop(); // spitter
@@ -599,6 +616,10 @@ public final class InfestationConfig {
             .comment("Health a hidden Lurker gets back per second while it rests in its burrow.")
             .defineInRange("hiddenHealPerSecond", 0.5, 0.0, 100.0);
 
+    public static final ModConfigSpec.DoubleValue LURKER_BITE_HULL_MULTIPLIER = BUILDER
+            .comment("Block damage of the bite on a vehicle or wall in its way, as a multiple of the bite's damage (see block_damage).")
+            .defineInRange("biteHullMultiplier", 1.5, 0.0, 100.0);
+
     static {
         BUILDER.pop(); // lurker
     }
@@ -638,6 +659,10 @@ public final class InfestationConfig {
     public static final ModConfigSpec.IntValue SWARMLING_GUARD_RANGE = BUILDER
             .comment("How far past the edge of its hive a Swarmling chases intruders, in blocks.")
             .defineInRange("guardRange", 24, 0, 128);
+
+    public static final ModConfigSpec.DoubleValue SWARMLING_BITE_HULL_MULTIPLIER = BUILDER
+            .comment("Block damage of the bite on a vehicle or wall in its way, as a multiple of the bite's damage (see block_damage).")
+            .defineInRange("biteHullMultiplier", 0.5, 0.0, 100.0);
 
     static {
         BUILDER.pop(); // swarmling
@@ -739,6 +764,49 @@ public final class InfestationConfig {
 
     static {
         BUILDER.pop(); // replete
+    }
+
+    // ------------------------------------------------------------------ block damage (vehicles and player bases)
+    static {
+        BUILDER.comment("Hive mobs breaking into vehicles and player bases. Blocks have no health in vanilla, so the mod tracks damage on",
+                "each block a hive mob hits: cracks show as it builds up and the block breaks when it reaches the block's hull HP",
+                "(its hardness times hullHpPerHardness). A hit deals the attack's damage times that attack's hull multiplier (set in",
+                "each mob's section) times damageScale. Vehicles are moving structures from Sable (Create Aeronautics airships, planes,",
+                "tanks and walkers); with Sable not installed there are none. Hive blocks and blocks in the jginfest:breach_immune tag",
+                "(natural terrain by default) are never damaged, and nothing is when the mobGriefing game rule is off.").push("block_damage");
+    }
+
+    public static final ModConfigSpec.BooleanValue DAMAGE_VEHICLES = BUILDER
+            .comment("Hive mobs damage the blocks of Sable vehicles they attack or that shield their target.")
+            .define("vehicles", true);
+
+    public static final ModConfigSpec.BooleanValue DAMAGE_PLAYER_BASES = BUILDER
+            .comment("Hive mobs break through walls and other placed blocks that keep them from their target.")
+            .define("playerBases", true);
+
+    public static final ModConfigSpec.DoubleValue HULL_HP_PER_HARDNESS = BUILDER
+            .comment("Hull HP per point of block hardness. Planks (hardness 2) have 20 HP at 10, iron blocks (5) 50, obsidian (50) 500.")
+            .defineInRange("hullHpPerHardness", 10.0, 0.1, 10000.0);
+
+    public static final ModConfigSpec.DoubleValue HULL_DAMAGE_SCALE = BUILDER
+            .comment("Scales all block damage from hive mobs.")
+            .defineInRange("damageScale", 1.0, 0.0, 100.0);
+
+    public static final ModConfigSpec.IntValue HULL_DAMAGE_FADE_SECONDS = BUILDER
+            .comment("Damage on a block that is not hit again for this many seconds fades away.")
+            .defineInRange("fadeSeconds", 60, 1, 3600);
+
+    public static final ModConfigSpec.IntValue HULL_MAX_TRACKED_BLOCKS = BUILDER
+            .comment("Most damaged blocks tracked at once per dimension. Past this, hits only break blocks they can break outright.")
+            .defineInRange("maxTrackedBlocks", 4096, 16, 1000000);
+
+    public static final ModConfigSpec.IntValue BREACH_STUCK_SECONDS = BUILDER
+            .comment("How long a melee hive mob must be stuck, unable to reach its target, before it starts breaking through what",
+                    "is in its way. Vehicles shielding the target are attacked at once.")
+            .defineInRange("stuckSeconds", 2, 0, 60);
+
+    static {
+        BUILDER.pop(); // block_damage
     }
 
     // ------------------------------------------------------------------ wild spawns

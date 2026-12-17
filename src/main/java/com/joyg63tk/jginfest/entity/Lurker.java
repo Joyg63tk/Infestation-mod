@@ -5,6 +5,8 @@ import com.joyg63tk.jginfest.block.LurkerBurrowBlock;
 import com.joyg63tk.jginfest.hive.HiveWorkers;
 import com.joyg63tk.jginfest.registry.ModBlocks;
 import com.joyg63tk.jginfest.registry.ModTags;
+import com.joyg63tk.jginfest.siege.Breach;
+import com.joyg63tk.jginfest.siege.HullDamage;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -85,6 +87,8 @@ public class Lurker extends Monster implements GeoEntity, HiveDweller {
     private static final int RETREAT_LENGTH = 16;
     /** How far past its hitbox its fangs and front legs reach. */
     private static final double MELEE_REACH = 1.3;
+    /** How far from its eyes its fangs reach a block in its way. */
+    private static final double BLOCK_REACH = 2.0;
     private static final int HIVE_CHECK_EVERY = 20;
     private static final double ALARM_RANGE = 12;
     /** How far it looks for a wall to dig a burrow into. */
@@ -453,7 +457,11 @@ public class Lurker extends Monster implements GeoEntity, HiveDweller {
     }
 
     private void turnTowards(LivingEntity t, float maxTurn) {
-        float wanted = (float) (Mth.atan2(t.getZ() - getZ(), t.getX() - getX()) * Mth.RAD_TO_DEG) - 90f;
+        turnTowards(t.getX(), t.getZ(), maxTurn);
+    }
+
+    private void turnTowards(double x, double z, float maxTurn) {
+        float wanted = (float) (Mth.atan2(z - getZ(), x - getX()) * Mth.RAD_TO_DEG) - 90f;
         setYRot(Mth.approachDegrees(getYRot(), wanted, maxTurn));
         yBodyRot = getYRot();
         yHeadRot = getYRot();
@@ -464,6 +472,10 @@ public class Lurker extends Monster implements GeoEntity, HiveDweller {
         private int biteTicks = -1;
         private int cooldown;
         private int lostTicks;
+        /** The block the bite in hand is aimed at, when it is biting through a hull or wall instead of its prey. */
+        @Nullable
+        private Breach.Obstacle biteBlock;
+        private final Breach.Tracker breach = new Breach.Tracker(Lurker.this, BLOCK_REACH);
 
         LurkerGoal() {
             setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP));
@@ -482,6 +494,8 @@ public class Lurker extends Monster implements GeoEntity, HiveDweller {
         @Override
         public void stop() {
             biteTicks = -1;
+            biteBlock = null;
+            breach.reset();
             getNavigation().stop();
         }
 
@@ -538,10 +552,17 @@ public class Lurker extends Monster implements GeoEntity, HiveDweller {
             LivingEntity t = getTarget();
             if (biteTicks >= 0) {
                 getNavigation().stop();
-                if (t != null) turnTowards(t, 6f);
+                if (biteBlock != null) turnTowards(biteBlock.point().x, biteBlock.point().z, 6f);
+                else if (t != null) turnTowards(t, 6f);
                 biteTicks++;
-                if (biteTicks == BITE_HIT) bite(t);
-                if (biteTicks >= BITE_LENGTH) biteTicks = -1;
+                if (biteTicks == BITE_HIT) {
+                    if (biteBlock != null) biteBlock(level, biteBlock);
+                    else bite(t);
+                }
+                if (biteTicks >= BITE_LENGTH) {
+                    biteTicks = -1;
+                    biteBlock = null;
+                }
                 return;
             }
             if (burrow == null && modeTicks % 40 == 1) digBurrow(level);
@@ -562,6 +583,24 @@ public class Lurker extends Monster implements GeoEntity, HiveDweller {
             lostTicks = 0;
             getLookControl().setLookAt(t, 30f, 30f);
             turnTowards(t, 14f);
+            // Prey inside a vehicle, or behind a wall it can't get past: it bites through.
+            Breach.Obstacle wall = breach.update(t);
+            if (wall != null) {
+                Vec3 p = wall.point();
+                turnTowards(p.x, p.z, 14f);
+                if (breach.inReach(wall)) {
+                    getNavigation().stop();
+                    if (cooldown <= 0) {
+                        biteBlock = wall;
+                        biteTicks = 0;
+                        cooldown = BITE_COOLDOWN;
+                        triggerAnim("attack", "bite");
+                    }
+                } else if (getNavigation().isDone() || tickCount % 8 == 0) {
+                    getNavigation().moveTo(p.x, p.y, p.z, 1.2);
+                }
+                return;
+            }
             double gap = edgeDistance(t);
             if (gap <= MELEE_REACH && cooldown <= 0 && inFront(t, 50)) {
                 biteTicks = 0;
@@ -571,6 +610,13 @@ public class Lurker extends Monster implements GeoEntity, HiveDweller {
                 return;
             }
             if (gap > MELEE_REACH * 0.5 && (getNavigation().isDone() || tickCount % 8 == 0)) getNavigation().moveTo(t, 1.2);
+        }
+
+        private void biteBlock(ServerLevel level, Breach.Obstacle block) {
+            playSound(SoundEvents.SPIDER_AMBIENT, 1.0f, 1.3f);
+            float damage = (float) (getAttributeValue(Attributes.ATTACK_DAMAGE) * InfestationConfig.LURKER_BITE_MULTIPLIER.get()
+                    * InfestationConfig.LURKER_BITE_HULL_MULTIPLIER.get());
+            HullDamage.hit(level, block.pos(), damage, Lurker.this);
         }
 
         private void bite(@Nullable LivingEntity t) {

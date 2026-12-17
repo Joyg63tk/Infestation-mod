@@ -5,6 +5,8 @@ import com.joyg63tk.jginfest.block.entity.HiveCoreBlockEntity;
 import com.joyg63tk.jginfest.hive.HiveWorkers;
 import com.joyg63tk.jginfest.hive.plan.HivePlan;
 import com.joyg63tk.jginfest.registry.ModTags;
+import com.joyg63tk.jginfest.siege.Breach;
+import com.joyg63tk.jginfest.siege.HullDamage;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
@@ -252,12 +254,18 @@ public class CorpseBeetle extends Monster implements GeoEntity, HiveDweller {
 
     /** How far past the edge of its hitbox its horn and jaws reach. */
     private static final double MELEE_REACH = 1.5;
+    /** How far from its eyes its horn and jaws reach a block in its way. */
+    private static final double BLOCK_REACH = 2.8;
     /** Ticks a target may stay outside the guard area before the beetle gives up on it. */
     private static final int GIVE_UP_TICKS = 60;
 
     private final class BeetleAttackGoal extends Goal {
         @Nullable
         private Attack attack;
+        /** The block the attack in hand is aimed at, when it is breaking through a hull or wall instead of hitting its target. */
+        @Nullable
+        private Breach.Obstacle attackBlock;
+        private final Breach.Tracker breach = new Breach.Tracker(CorpseBeetle.this, BLOCK_REACH);
         private int ticks;
         private int cooldown;
         private int outside;
@@ -287,7 +295,9 @@ public class CorpseBeetle extends Monster implements GeoEntity, HiveDweller {
         @Override
         public void stop() {
             attack = null;
+            attackBlock = null;
             outside = 0;
+            breach.reset();
             getNavigation().stop();
         }
 
@@ -295,15 +305,25 @@ public class CorpseBeetle extends Monster implements GeoEntity, HiveDweller {
         public void tick() {
             if (cooldown > 0) cooldown--;
             LivingEntity t = getTarget();
-            if (t != null) {
+            if (attackBlock != null) {
+                Vec3 p = attackBlock.point();
+                getLookControl().setLookAt(p.x, p.y, p.z, 30f, 30f);
+                turnTowards(p.x, p.z, 4f);
+            } else if (t != null) {
                 getLookControl().setLookAt(t, 30f, 30f);
                 turnTowards(t, attack == null ? 14f : 4f);
             }
             if (attack != null) {
                 getNavigation().stop();
                 ticks++;
-                if (ticks == attack.hitTick) land(attack, t);
-                if (ticks >= attack.length) attack = null;
+                if (ticks == attack.hitTick) {
+                    if (attackBlock != null) landOnBlock(attack, attackBlock);
+                    else land(attack, t);
+                }
+                if (ticks >= attack.length) {
+                    attack = null;
+                    attackBlock = null;
+                }
                 return;
             }
             if (t == null || !t.isAlive()) return;
@@ -315,6 +335,22 @@ public class CorpseBeetle extends Monster implements GeoEntity, HiveDweller {
                 }
             } else {
                 outside = 0;
+            }
+            // A hull shielding its target, or a wall it can't get past: it rams and chews through it.
+            Breach.Obstacle wall = breach.update(t);
+            if (wall != null) {
+                Vec3 p = wall.point();
+                turnTowards(p.x, p.z, 14f);
+                if (breach.inReach(wall)) {
+                    getNavigation().stop();
+                    if (cooldown <= 0 && facing(p.x, p.z, 50)) {
+                        attackBlock = wall;
+                        begin(!lastWasHorn || getRandom().nextFloat() < 0.3f ? Attack.HORN : Attack.BITE);
+                    }
+                } else if (getNavigation().isDone() || tickCount % 10 == 0) {
+                    getNavigation().moveTo(p.x, p.y, p.z, 1.15);
+                }
+                return;
             }
             double gap = edgeDistance(t);
             if (gap <= MELEE_REACH && cooldown <= 0 && inFront(t, 50)) {
@@ -332,6 +368,17 @@ public class CorpseBeetle extends Monster implements GeoEntity, HiveDweller {
             lastWasHorn = a == Attack.HORN;
             getNavigation().stop();
             triggerAnim("attack", a.anim);
+        }
+
+        /** The horn or bite lands on a block in its way: hull damage instead of hitting the target. */
+        private void landOnBlock(Attack a, Breach.Obstacle block) {
+            if (!(level() instanceof ServerLevel level)) return;
+            double damage = getAttributeValue(Attributes.ATTACK_DAMAGE);
+            double hull = a == Attack.HORN
+                    ? InfestationConfig.CORPSE_BEETLE_HORN_MULTIPLIER.get() * InfestationConfig.CORPSE_BEETLE_HORN_HULL_MULTIPLIER.get()
+                    : InfestationConfig.CORPSE_BEETLE_BITE_MULTIPLIER.get() * InfestationConfig.CORPSE_BEETLE_BITE_HULL_MULTIPLIER.get();
+            playSound(a == Attack.HORN ? SoundEvents.RAVAGER_ATTACK : SoundEvents.EVOKER_FANGS_ATTACK, 1.0f, 0.8f);
+            HullDamage.hit(level, block.pos(), (float) (damage * hull), CorpseBeetle.this);
         }
 
         private void land(Attack a, @Nullable LivingEntity t) {
@@ -401,7 +448,11 @@ public class CorpseBeetle extends Monster implements GeoEntity, HiveDweller {
 
     /** Swings its body round to face the target; slowly while it is mid-attack. */
     private void turnTowards(LivingEntity t, float maxTurn) {
-        float wanted = (float) (Mth.atan2(t.getZ() - getZ(), t.getX() - getX()) * Mth.RAD_TO_DEG) - 90f;
+        turnTowards(t.getX(), t.getZ(), maxTurn);
+    }
+
+    private void turnTowards(double x, double z, float maxTurn) {
+        float wanted = (float) (Mth.atan2(z - getZ(), x - getX()) * Mth.RAD_TO_DEG) - 90f;
         setYRot(Mth.approachDegrees(getYRot(), wanted, maxTurn));
         yBodyRot = getYRot();
     }
