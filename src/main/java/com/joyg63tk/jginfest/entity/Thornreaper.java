@@ -120,6 +120,8 @@ public class Thornreaper extends Monster implements GeoEntity {
     private static final double SPIN_RADIUS = 7.0;
     /** Ticks it must stay buried before it may come out again. */
     private static final int MIN_BURIED = 60;
+    /** Ticks its target may hide underneath it before it smashes the floor, and how far down it looks and breaks. */
+    private static final int UNDER_SMASH_TICKS = 40, UNDER_SMASH_DEPTH = 8;
     private static final double BURY_DEPTH = 7.0;
     private static final double LEAP_SLIDE_DISTANCE = 2.5;
 
@@ -155,6 +157,10 @@ public class Thornreaper extends Monster implements GeoEntity {
     private float needleCarry;
     /** Ticks without progress while it chases; it smashes through once this reaches stuckSeconds. */
     private int stuckTicks;
+    /** Ticks its target has spent underneath it, out of reach (for example under a platform it was lured onto). */
+    private int underTicks;
+    /** Whether the current smash breaks the floor under it instead of the way ahead. */
+    private boolean smashDown;
     private Vec3 lastProgressPos = Vec3.ZERO;
     private int unseenTicks;
     /** Buried: the burrow's centre block and the surface height it went under from. */
@@ -365,6 +371,8 @@ public class Thornreaper extends Monster implements GeoEntity {
         if (sprayCooldown > 0) sprayCooldown--;
         if (leapCooldown > 0) leapCooldown--;
         if (burrowCooldown > 0) burrowCooldown--;
+        LivingEntity below = getTarget();
+        underTicks = below != null && (act == Act.CHASE || act == Act.SLASH) && underneath(below) ? underTicks + 1 : 0;
         if (act == Act.BURIED) buried(level);
         else if (act != Act.DIG && act != Act.STAGGER && act != Act.DAZED && act != Act.PULLED && tickCount % 10 == 0) trample();
         LivingEntity t = getTarget();
@@ -613,7 +621,8 @@ public class Thornreaper extends Monster implements GeoEntity {
             playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 2.0f, 0.5f);
         }
         if (actTicks >= SLASH_LENGTH) {
-            if (t != null && t.isAlive() && inSlashRange(t) && slashCount < InfestationConfig.THORNREAPER_SLASH_COMBO.get()) {
+            if (t != null && t.isAlive() && inSlashRange(t) && underTicks < UNDER_SMASH_TICKS
+                    && slashCount < InfestationConfig.THORNREAPER_SLASH_COMBO.get()) {
                 nextSlash();
             } else {
                 slashCooldown = InfestationConfig.THORNREAPER_SLASH_COOLDOWN.get() * 20;
@@ -652,6 +661,10 @@ public class Thornreaper extends Monster implements GeoEntity {
             setTarget(null);
             getNavigation().stop();
             setAct(Act.IDLE);
+            return;
+        }
+        if (underTicks >= UNDER_SMASH_TICKS) {
+            startSmash(t, true);
             return;
         }
         Attack pick = chooseAttack(t);
@@ -694,13 +707,30 @@ public class Thornreaper extends Monster implements GeoEntity {
         }
         if (stuckTicks >= InfestationConfig.THORNREAPER_STUCK_SECONDS.get() * 20) {
             stuckTicks = InfestationConfig.THORNREAPER_STUCK_SECONDS.get() * 20 - 20; // still stuck after the smash: again soon
-            face(t.position(), 90f);
-            setAct(Act.SMASH);
-            pose(POSE_NORMAL);
-            getNavigation().stop();
-            triggerAnim("attack", "smash");
-            playSound(SoundEvents.RAVAGER_ROAR, 2.5f, 0.8f);
+            startSmash(t, false);
         }
+    }
+
+    private void startSmash(LivingEntity t, boolean down) {
+        smashDown = down;
+        underTicks = 0;
+        if (!down) face(t.position(), 90f);
+        setAct(Act.SMASH);
+        pose(POSE_NORMAL);
+        getNavigation().stop();
+        triggerAnim("attack", "smash");
+        playSound(SoundEvents.RAVAGER_ROAR, 2.5f, 0.8f);
+    }
+
+    /**
+     * Its target is below its feet and close enough that it would be under it or right beside it: where neither the
+     * trample nor the slash can reach, so it smashes the floor away instead.
+     */
+    private boolean underneath(LivingEntity t) {
+        double drop = getY() - t.getBoundingBox().maxY;
+        if (drop < 0.5 || drop > UNDER_SMASH_DEPTH) return false;
+        double reach = getBbWidth() / 2 + 3.0;
+        return sq(t.getX() - getX()) + sq(t.getZ() - getZ()) <= reach * reach;
     }
 
     /** Its next attack: the new phase's attack first, then a random one of everything unlocked that fits. */
@@ -777,7 +807,9 @@ public class Thornreaper extends Monster implements GeoEntity {
 
     private void smash(ServerLevel level) {
         if (actTicks >= SMASH_HIT - 3 && actTicks < SMASH_HIT) chopTrail(level);
-        if (actTicks == SMASH_HIT) {
+        if (actTicks == SMASH_HIT && smashDown) {
+            smashFloor(level);
+        } else if (actTicks == SMASH_HIT) {
             Vec3 spot = local(0, 0, STRIKE_REACH);
             hitInFront(0, 7.5, 3.5, damage(InfestationConfig.THORNREAPER_SMASH_MULTIPLIER.get()));
             breakAhead(level);
@@ -788,6 +820,36 @@ public class Thornreaper extends Monster implements GeoEntity {
             burst(ParticleTypes.LARGE_SMOKE, spot.add(0, 0.5, 0), 20, 2.5, 0.05);
         }
         if (actTicks >= SMASH_LENGTH) setAct(Act.CHASE);
+    }
+
+    /** The floor gives way under it: it breaks the blocks below its feet and crashes down on whatever hides there. */
+    private void smashFloor(ServerLevel level) {
+        double half = getBbWidth() / 2 + 3.0;
+        AABB under = new AABB(getX() - half, getY() - UNDER_SMASH_DEPTH - 2, getZ() - half, getX() + half, getY() + 1, getZ() + half);
+        hitAll(under, damage(InfestationConfig.THORNREAPER_SMASH_MULTIPLIER.get()), e -> {});
+        if (EventHooks.canEntityGrief(level, this)) {
+            double foot = getBbWidth() / 2 + 0.5;
+            int top = Mth.floor(getY() - 0.01);
+            for (int y = top; y > top - UNDER_SMASH_DEPTH; y--) {
+                for (double dx = -foot; dx <= foot; dx += 0.5) {
+                    for (double dz = -foot; dz <= foot; dz += 0.5) {
+                        BlockPos pos = BlockPos.containing(getX() + dx, y + 0.5, getZ() + dz);
+                        BlockState state = level.getBlockState(pos);
+                        if (state.isAir() || state.getBlock() instanceof LiquidBlock || state.is(ModTags.HIVE_BLOCKS)) continue;
+                        if (state.is(ModBlocks.THORNREAPER_BURROW.get())) continue;
+                        float hardness = state.getDestroySpeed(level, pos);
+                        if (hardness < 0 || hardness >= InfestationConfig.MAX_BREAKABLE_HARDNESS.get()) continue;
+                        if (SableCompat.isVehicleBlock(level, pos)) HullDamage.hit(level, pos, damage(InfestationConfig.THORNREAPER_SMASH_MULTIPLIER.get()), this);
+                        else level.destroyBlock(pos, true, this);
+                    }
+                }
+            }
+        }
+        Vec3 spot = position();
+        playSound(SoundEvents.GENERIC_EXPLODE.value(), 2.0f, 0.6f);
+        dustRing(level, spot, 4.0, 32);
+        burst(ModParticles.BARK_CHIP.get(), spot.add(0, 0.3, 0), 60, 2.5, 0.45);
+        burst(ParticleTypes.LARGE_SMOKE, spot.add(0, 0.5, 0), 20, 2.5, 0.05);
     }
 
     /** Breaks (and drops) the blocks in front of it: a gap wide and tall enough for it to walk through. */
