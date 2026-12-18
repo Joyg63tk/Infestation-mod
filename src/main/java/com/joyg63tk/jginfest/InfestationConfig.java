@@ -787,7 +787,7 @@ public final class InfestationConfig {
 
     public static final ModConfigSpec.DoubleValue THORNREAPER_SPEED = BUILDER
             .comment("Movement speed while it chases (it walks at half this behind its guard).")
-            .defineInRange("movementSpeed", 0.32, 0.0, 1.0);
+            .defineInRange("movementSpeed", 0.64, 0.0, 1.0);
 
     public static final ModConfigSpec.DoubleValue THORNREAPER_AMBUSH_RANGE = BUILDER
             .comment("How close a player must come to a waiting (or buried) Thornreaper to set off its ambush, in blocks.")
