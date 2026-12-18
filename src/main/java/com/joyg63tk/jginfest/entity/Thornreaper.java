@@ -127,8 +127,8 @@ public class Thornreaper extends Monster implements GeoEntity {
     private static final double WALK_ANIM_SPEED = 0.32;
     /** Extra push per tick toward its path while it swims (water drag holds it to about 4 blocks a second). */
     private static final double SWIM_STROKE = 0.04;
-    /** The highest ledge it hauls itself up onto out of water or a pit; higher walls are left to the smash. */
-    private static final int CLIMB_HEIGHT = 6;
+    /** How far up it looks for a ledge to jump onto out of water or a pit. */
+    private static final int CLIMB_HEIGHT = 48;
     /** Ticks its target may hide underneath it before it smashes the floor, and how far down it looks and breaks. */
     private static final int UNDER_SMASH_TICKS = 40, UNDER_SMASH_DEPTH = 8;
     private static final double BURY_DEPTH = 7.0;
@@ -415,8 +415,8 @@ public class Thornreaper extends Monster implements GeoEntity {
 
     /**
      * Step height only works on solid ground, so out of water, ice holes and pits it can't step up onto the edge. When it
-     * runs into a wall up to {@link #CLIMB_HEIGHT} blocks high (in water or on the ground) on the way to its prey, it
-     * hauls itself up onto the ledge with a jump.
+     * runs into a wall (in water or on the ground) on the way to its prey, it jumps up onto the top of it, however high
+     * (up to {@link #CLIMB_HEIGHT}). Anything breakable in the way above it (a roof over the pit) is smashed first.
      */
     private void clamber(ServerLevel level) {
         if (climbCooldown > 0) climbCooldown--;
@@ -427,6 +427,9 @@ public class Thornreaper extends Monster implements GeoEntity {
         if (path != null && !path.isDone()) goal = Vec3.atBottomCenterOf(path.getNextNodePos());
         else if (getTarget() != null && getTarget().isAlive()) goal = getTarget().position();
         if (goal == null) return;
+        LivingEntity prey = getTarget();
+        double aim = Math.max(goal.y, prey != null && prey.isAlive() ? prey.getY() : goal.y);
+        if (aim < getY() + 1.0) return;                      // only climb when it has to go up, never just because of a wall
         Vec3 dir = new Vec3(goal.x - getX(), 0, goal.z - getZ());
         if (dir.lengthSqr() < 0.25) return;
         dir = dir.normalize();
@@ -443,14 +446,36 @@ public class Thornreaper extends Monster implements GeoEntity {
                 break;
             }
         }
-        if (ledge < 0) return;
+        if (ledge < 0 || feet + ledge > aim + 3) return;      // no further up than where it is going
+        // clear the way up: its own footprint from its head to a body height above the ledge
+        AABB shaft = new AABB(getX() - getBbWidth() / 2, getY() + getBbHeight(), getZ() - getBbWidth() / 2,
+                getX() + getBbWidth() / 2, feet + ledge + getBbHeight() + 1, getZ() + getBbWidth() / 2).inflate(0.4, 0, 0.4);
+        if (!level.noCollision(this, shaft)) {
+            clearBox(level, shaft);
+            if (!level.noCollision(this, shaft)) return;     // unbreakable (or no griefing): leave it to the smash
+            playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.5f, 0.8f);
+        }
         double rise = ledge + 0.6 - (getY() - feet);
-        double up = Math.sqrt(2 * 0.08 * Math.max(rise, 0.5)) + 0.08;
-        setDeltaMovement(dir.x * 0.25, up, dir.z * 0.25);
+        setDeltaMovement(dir.x * 0.25, jumpSpeed(Math.max(rise, 0.5)), dir.z * 0.25);
         hasImpulse = true;
         climbCooldown = 15;
         face(goal, 30f);
         burst(ModParticles.BARK_CHIP.get(), ahead.add(0, ledge, 0), 12, 0.8, 0.2);
+    }
+
+    /** The upward speed that carries it {@code height} blocks up, with vanilla gravity (0.08) and air drag (0.98). */
+    private static double jumpSpeed(double height) {
+        double v = 0.42;
+        while (v < 6.0) {
+            double y = 0, s = v;
+            while (s > 0) {
+                y += s;
+                s = (s - 0.08) * 0.98;
+            }
+            if (y >= height) return v;
+            v += 0.02;
+        }
+        return v;
     }
 
     /** Walking into or over something hurts it and shoves it out from under the boss. */
