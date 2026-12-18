@@ -8,10 +8,18 @@ import com.joyg63tk.jginfest.siege.HullDamage;
 import com.joyg63tk.jginfest.siege.SableCompat;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.ai.control.BodyRotationControl;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.neoforge.entity.PartEntity;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerBossEvent;
@@ -153,11 +161,74 @@ public class Thornreaper extends Monster implements GeoEntity {
     private double surfaceY;
     @Nullable
     private BlockPos hidingTree;
+    /** The ground block the burrow's centre block replaced: put back when it comes out. */
+    private BlockState burrowGround = Blocks.DIRT.defaultBlockState();
+
+    /** Extra hitboxes past the main one: the raised head, and the long abdomen behind. */
+    private final ThornreaperPart head = new ThornreaperPart(this, 3.0f, 5.0f);
+    private final ThornreaperPart tailNear = new ThornreaperPart(this, 2.6f, 2.6f);
+    private final ThornreaperPart tailEnd = new ThornreaperPart(this, 2.4f, 2.6f);
+    private final ThornreaperPart[] parts = {head, tailNear, tailEnd};
 
     public Thornreaper(EntityType<? extends Thornreaper> type, Level level) {
         super(type, level);
         this.xpReward = 250;
         setPersistenceRequired();
+    }
+
+    @Override
+    public boolean isMultipartEntity() {
+        return true;
+    }
+
+    @Override
+    public PartEntity<?>[] getParts() {
+        return parts;
+    }
+
+    @Override
+    public void setId(int id) {
+        super.setId(id);
+        for (int i = 0; i < parts.length; i++) parts[i].setId(id + i + 1);
+    }
+
+    /** Keeps the parts on the head and abdomen: the head 2.9 blocks ahead and 5 up, the abdomen 3 and 5 blocks behind. */
+    private void placeParts() {
+        Vec3 f = forward();
+        placePart(head, f.scale(2.9), 5.0);
+        placePart(tailNear, f.scale(-3.0), 2.0);
+        placePart(tailEnd, f.scale(-5.0), 2.0);
+    }
+
+    private void placePart(ThornreaperPart part, Vec3 offset, double up) {
+        part.xo = part.getX();
+        part.yo = part.getY();
+        part.zo = part.getZ();
+        part.xOld = part.xo;
+        part.yOld = part.yo;
+        part.zOld = part.zo;
+        part.setPos(getX() + offset.x, getY() + up, getZ() + offset.z);
+    }
+
+    /** It turns its whole body itself (the head follows its prey on its own): no lagging body turn. */
+    @Override
+    protected BodyRotationControl createBodyControl() {
+        return new BodyRotationControl(this) {
+            @Override
+            public void clientTick() {
+                yBodyRot = getYRot();
+            }
+        };
+    }
+
+    @Override
+    public int getMaxHeadYRot() {
+        return 50;
+    }
+
+    @Override
+    public int getMaxHeadXRot() {
+        return 35;
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -188,6 +259,18 @@ public class Thornreaper extends Monster implements GeoEntity {
 
     private void pose(byte pose) {
         entityData.set(POSE, pose);
+    }
+
+    /** Buried, it has (next to) no hitbox: nothing to bump into or push. */
+    @Override
+    public EntityDimensions getDefaultDimensions(Pose pose) {
+        return isBuried() ? EntityDimensions.fixed(0.2f, 0.2f) : super.getDefaultDimensions(pose);
+    }
+
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+        super.onSyncedDataUpdated(key);
+        if (POSE.equals(key)) refreshDimensions();
     }
 
     /** Applies the [thornreaper] config. */
@@ -281,6 +364,17 @@ public class Thornreaper extends Monster implements GeoEntity {
         if (leapCooldown > 0) leapCooldown--;
         if (burrowCooldown > 0) burrowCooldown--;
         if (act == Act.BURIED) buried(level);
+        LivingEntity t = getTarget();
+        if (t != null && switch (act) {
+            case IDLE, CHASE, SLASH, AMBUSH, RISE, SPRAY_START, VEILED, LEAP_START, SMASH -> true;
+            default -> false;
+        }) getLookControl().setLookAt(t, 30f, 30f);
+    }
+
+    @Override
+    public void aiStep() {
+        super.aiStep();
+        placeParts();
     }
 
     @Override
@@ -705,7 +799,7 @@ public class Thornreaper extends Monster implements GeoEntity {
 
     private void sprayStart() {
         LivingEntity t = getTarget();
-        if (t != null) face(t.position(), 10f); // the aim tracks the player through the wind-up...
+        if (t != null) face(t.position(), 20f); // the aim tracks the player through the wind-up...
         if (actTicks >= SPRAY_START) {
             aimYaw = getYRot();                   // ...and locks when the firing starts
             Vec3 mouth = mouth();
@@ -721,6 +815,7 @@ public class Thornreaper extends Monster implements GeoEntity {
     private void spray(ServerLevel level) {
         setYRot(aimYaw);
         yBodyRot = yHeadRot = aimYaw;
+        yRotO = aimYaw;
         getNavigation().stop();
         Vec3 mouth = mouth();
         needleCarry += InfestationConfig.THORNREAPER_NEEDLES_PER_SECOND.get() / 20f;
@@ -858,10 +953,15 @@ public class Thornreaper extends Monster implements GeoEntity {
 
     // ------------------------------------------------------------------ defensive burrow
 
+    /** It digs into the ground block under its centre: a plain solid block (no chest or machine), with open air above. */
     private boolean canBury() {
+        BlockPos ground = blockPosition().below();
         BlockState here = level().getBlockState(blockPosition());
-        return (here.isAir() || here.canBeReplaced()) && here.getFluidState().isEmpty()
-                && level().getBlockState(blockPosition().below()).isSolid();
+        BlockState floor = level().getBlockState(ground);
+        if (!(here.isAir() || here.canBeReplaced()) || !here.getFluidState().isEmpty()) return false;
+        if (!floor.isSolid() || level().getBlockEntity(ground) != null || floor.is(ModTags.HIVE_BLOCKS)) return false;
+        float hardness = floor.getDestroySpeed(level(), ground);
+        return hardness >= 0 && hardness < InfestationConfig.MAX_BREAKABLE_HARDNESS.get();
     }
 
     private void dig(ServerLevel level) {
@@ -879,63 +979,93 @@ public class Thornreaper extends Monster implements GeoEntity {
                 setAct(Act.CHASE);
                 return;
             }
-            burrow = blockPosition();
+            burrow = blockPosition().below();
             surfaceY = getY();
+            burrowGround = level.getBlockState(burrow);
             level.setBlock(burrow, ModBlocks.THORNREAPER_BURROW.get().defaultBlockState(), Block.UPDATE_ALL);
             dustRing(level, position(), 5.0, 40);
             noPhysics = true;
             setNoGravity(true);
-            setPos(getX(), surfaceY - BURY_DEPTH, getZ());
-            setDeltaMovement(Vec3.ZERO);
             pose(POSE_BURIED);
+            refreshDimensions();
+            Vec3 c = Vec3.atBottomCenterOf(burrow);
+            setPos(c.x, surfaceY - BURY_DEPTH, c.z);
+            setDeltaMovement(Vec3.ZERO);
             setAct(Act.BURIED);
         }
     }
 
     private void buried(ServerLevel level) {
         actTicks++;
-        setDeltaMovement(Vec3.ZERO);
         getNavigation().stop();
         if (burrow == null || !level.getBlockState(burrow).is(ModBlocks.THORNREAPER_BURROW.get())) {
             pullOut(level);
             return;
         }
+        Vec3 c = Vec3.atBottomCenterOf(burrow);
+        setPos(c.x, surfaceY - BURY_DEPTH, c.z);   // stays put under its burrow
+        setDeltaMovement(Vec3.ZERO);
         if (tickCount % 20 == 0 && getHealth() < getMaxHealth()) {
             heal((float) (getMaxHealth() * InfestationConfig.THORNREAPER_BURROW_HEAL.get()));
         }
-        if (tickCount % 30 == 0) {
-            Vec3 c = Vec3.atBottomCenterOf(burrow);
-            level.sendParticles(ParticleTypes.SMOKE, c.x, c.y + 1.1, c.z, 2, 0.3, 0.05, 0.3, 0.01);
-        }
-        if ((tickCount + getId()) % 5 == 0) {
-            Vec3 c = Vec3.atBottomCenterOf(burrow);
-            Player prey = nearestPrey(level, c.add(0, -4, 0), InfestationConfig.THORNREAPER_AMBUSH_RANGE.get() + 4);
-            if (prey != null && Math.sqrt(sq(prey.getX() - c.x) + sq(prey.getZ() - c.z)) <= InfestationConfig.THORNREAPER_AMBUSH_RANGE.get()) {
-                setTarget(prey);
-                surface(level);
-                strikeAt = prey.position();
-                setAct(Act.RISE);
-                triggerAnim("attack", "burrow_ambush");
-                playSound(SoundEvents.RAVAGER_ROAR, 2.5f, 1.0f);
+        if (tickCount % 30 == 0) level.sendParticles(ParticleTypes.SMOKE, c.x, c.y + 1.1, c.z, 2, 0.3, 0.05, 0.3, 0.01);
+        if ((tickCount + getId()) % 5 != 0) return;
+        // A player walking over (within ambush range) brings it out at them; fully healed, it comes out anyway.
+        double range = InfestationConfig.THORNREAPER_AMBUSH_RANGE.get();
+        Player prey = null;
+        double best = Double.MAX_VALUE;
+        for (Player p : level.players()) {
+            if (!HiveMobs.isIntruder(p) || !canAttack(p) || Math.abs(p.getY() - surfaceY) > 6) continue;
+            double d = sq(p.getX() - c.x) + sq(p.getZ() - c.z);
+            if (d <= range * range && d < best) {
+                best = d;
+                prey = p;
             }
         }
+        if (prey == null && getHealth() < getMaxHealth()) return;
+        if (prey != null) setTarget(prey);
+        surface(level);
+        LivingEntity t = getTarget();
+        strikeAt = t != null && t.isAlive() ? t.position() : local(0, 0, STRIKE_REACH + 2);
+        setAct(Act.RISE);
+        triggerAnim("attack", "burrow_ambush");
+        playSound(SoundEvents.RAVAGER_ROAR, 2.5f, 1.0f);
     }
 
     /** Back up to the surface: the centre block goes, it is solid and hittable again. */
     private void surface(ServerLevel level) {
-        if (burrow != null && level.getBlockState(burrow).is(ModBlocks.THORNREAPER_BURROW.get())) {
-            level.removeBlock(burrow, false);
+        Vec3 c = burrow != null ? Vec3.atBottomCenterOf(burrow).add(0, 1, 0) : position();
+        if (burrow != null) {
+            // The ground goes back the way it was, whether the centre block is still there or was broken.
+            BlockState now = level.getBlockState(burrow);
+            if (now.is(ModBlocks.THORNREAPER_BURROW.get()) || now.isAir()) level.setBlock(burrow, burrowGround, Block.UPDATE_ALL);
         }
-        Vec3 c = burrow != null ? Vec3.atBottomCenterOf(burrow) : position();
         burrow = null;
         noPhysics = false;
         setNoGravity(false);
-        setPos(c.x, surfaceY, c.z);
         pose(POSE_NORMAL);
+        refreshDimensions();
+        setPos(c.x, surfaceY, c.z);
+        clearInside(level);
         burrowCooldown = InfestationConfig.THORNREAPER_BURROW_COOLDOWN.get() * 20;
         dustRing(level, c, 5.0, 40);
         burst(ModParticles.BARK_CHIP.get(), c.add(0, 0.5, 0), 60, 2.5, 0.5);
         burst(ParticleTypes.LARGE_SMOKE, c.add(0, 0.5, 0), 16, 2.5, 0.03);
+    }
+
+    /** Breaks out of anything built around or over it (blocks in its hitbox), like the smash. */
+    private void clearInside(ServerLevel level) {
+        if (!EventHooks.canEntityGrief(level, this)) return;
+        AABB box = getBoundingBox().deflate(0.05);
+        for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(box.minX, box.minY + 0.1, box.minZ),
+                BlockPos.containing(box.maxX, box.maxY, box.maxZ))) {
+            BlockState state = level.getBlockState(pos);
+            if (state.isAir() || state.getBlock() instanceof LiquidBlock || state.is(ModTags.HIVE_BLOCKS)) continue;
+            if (state.getCollisionShape(level, pos).isEmpty() && !state.isSolid()) continue;
+            float hardness = state.getDestroySpeed(level, pos);
+            if (hardness < 0 || hardness >= InfestationConfig.MAX_BREAKABLE_HARDNESS.get()) continue;
+            level.destroyBlock(pos, true, this);
+        }
     }
 
     private void rise(ServerLevel level) {
@@ -991,6 +1121,7 @@ public class Thornreaper extends Monster implements GeoEntity {
     public boolean isInvulnerableTo(DamageSource source) {
         if (isBuried() && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return true;
         if (source.is(DamageTypeTags.IS_FALL) || source.is(DamageTypeTags.IS_DROWNING)) return true;
+        if (source.is(DamageTypes.IN_WALL) || source.is(DamageTypes.CRAMMING)) return true; // it breaks out instead
         if (HiveMobs.isHiveHazard(source)) return true;
         return super.isInvulnerableTo(source);
     }
@@ -1040,7 +1171,7 @@ public class Thornreaper extends Monster implements GeoEntity {
 
     @Override
     public void die(DamageSource source) {
-        if (burrow != null && level().getBlockState(burrow).is(ModBlocks.THORNREAPER_BURROW.get())) level().removeBlock(burrow, false);
+        if (burrow != null && level().getBlockState(burrow).is(ModBlocks.THORNREAPER_BURROW.get())) level().setBlock(burrow, burrowGround, Block.UPDATE_ALL);
         super.die(source);
     }
 
@@ -1100,7 +1231,6 @@ public class Thornreaper extends Monster implements GeoEntity {
         float wanted = (float) (Mth.atan2(spot.z - getZ(), spot.x - getX()) * Mth.RAD_TO_DEG) - 90f;
         setYRot(Mth.approachDegrees(getYRot(), wanted, maxTurn));
         yBodyRot = getYRot();
-        yHeadRot = getYRot();
     }
 
     private void burst(ParticleOptions particle, Vec3 at, int count, double spread, double speed) {
@@ -1224,6 +1354,7 @@ public class Thornreaper extends Monster implements GeoEntity {
         if (act == Act.BURIED && burrow != null) {
             tag.putLong("Burrow", burrow.asLong());
             tag.putDouble("SurfaceY", surfaceY);
+            tag.put("BurrowGround", NbtUtils.writeBlockState(burrowGround));
         }
     }
 
@@ -1243,9 +1374,11 @@ public class Thornreaper extends Monster implements GeoEntity {
         if (tag.contains("Burrow")) {
             burrow = BlockPos.of(tag.getLong("Burrow"));
             surfaceY = tag.getDouble("SurfaceY");
+            if (tag.contains("BurrowGround")) burrowGround = NbtUtils.readBlockState(level().holderLookup(Registries.BLOCK), tag.getCompound("BurrowGround"));
             noPhysics = true;
             setNoGravity(true);
             pose(POSE_BURIED);
+            refreshDimensions();
             setAct(Act.BURIED);
         }
         if (hasCustomName()) bossBar.setName(getDisplayName());
