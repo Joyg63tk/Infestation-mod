@@ -117,7 +117,9 @@ public class Thornreaper extends Monster implements GeoEntity {
     private static final double STRIKE_REACH = 5.5;
     /** Slash reach: a player this close (edge to edge, in front) can be slashed. */
     private static final double SLASH_RANGE = 6.0;
-    private static final double SPIN_RADIUS = 6.0;
+    private static final double SPIN_RADIUS = 7.0;
+    /** Ticks it must stay buried before it may come out again. */
+    private static final int MIN_BURIED = 60;
     private static final double BURY_DEPTH = 7.0;
     private static final double LEAP_SLIDE_DISTANCE = 2.5;
 
@@ -364,11 +366,26 @@ public class Thornreaper extends Monster implements GeoEntity {
         if (leapCooldown > 0) leapCooldown--;
         if (burrowCooldown > 0) burrowCooldown--;
         if (act == Act.BURIED) buried(level);
+        else if (act != Act.DIG && act != Act.STAGGER && act != Act.DAZED && act != Act.PULLED && tickCount % 10 == 0) trample();
         LivingEntity t = getTarget();
         if (t != null && switch (act) {
             case IDLE, CHASE, SLASH, AMBUSH, RISE, SPRAY_START, VEILED, LEAP_START, SMASH -> true;
             default -> false;
         }) getLookControl().setLookAt(t, 30f, 30f);
+    }
+
+    /** Walking into or over something hurts it and shoves it out from under the boss. */
+    private void trample() {
+        Vec3 moved = getDeltaMovement();
+        if (moved.x * moved.x + moved.z * moved.z < 0.0004 && getNavigation().isDone()) return;
+        float damage = damage(InfestationConfig.THORNREAPER_TRAMPLE_MULTIPLIER.get());
+        double knock = InfestationConfig.THORNREAPER_TRAMPLE_KNOCKBACK.get();
+        hitAll(getBoundingBox().inflate(0.4, 0.2, 0.4), damage, e -> {
+            Vec3 away = new Vec3(e.getX() - getX(), 0, e.getZ() - getZ());
+            if (away.lengthSqr() < 1.0E-4) away = forward();
+            e.knockback(knock, -away.x, -away.z);
+            e.hurtMarked = true;
+        });
     }
 
     @Override
@@ -996,7 +1013,6 @@ public class Thornreaper extends Monster implements GeoEntity {
     }
 
     private void buried(ServerLevel level) {
-        actTicks++;
         getNavigation().stop();
         if (burrow == null || !level.getBlockState(burrow).is(ModBlocks.THORNREAPER_BURROW.get())) {
             pullOut(level);
@@ -1009,7 +1025,7 @@ public class Thornreaper extends Monster implements GeoEntity {
             heal((float) (getMaxHealth() * InfestationConfig.THORNREAPER_BURROW_HEAL.get()));
         }
         if (tickCount % 30 == 0) level.sendParticles(ParticleTypes.SMOKE, c.x, c.y + 1.1, c.z, 2, 0.3, 0.05, 0.3, 0.01);
-        if ((tickCount + getId()) % 5 != 0) return;
+        if ((tickCount + getId()) % 5 != 0 || actTicks < MIN_BURIED) return;
         // A player walking over (within ambush range) brings it out at them; fully healed, it comes out anyway.
         double range = InfestationConfig.THORNREAPER_AMBUSH_RANGE.get();
         Player prey = null;
@@ -1257,7 +1273,9 @@ public class Thornreaper extends Monster implements GeoEntity {
 
     @Override
     public boolean canAttack(LivingEntity target) {
-        return !target.getType().is(ModTags.HIVE_MEMBERS) && super.canAttack(target);
+        // Other monsters are left alone, so they never have a reason to fight back.
+        return !target.getType().is(ModTags.HIVE_MEMBERS) && !(target instanceof net.minecraft.world.entity.monster.Enemy)
+                && super.canAttack(target);
     }
 
     @Override

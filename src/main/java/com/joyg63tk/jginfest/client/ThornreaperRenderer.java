@@ -37,11 +37,16 @@ public class ThornreaperRenderer extends GeoEntityRenderer<Thornreaper> {
         @Override
         public void setCustomAnimations(Thornreaper animatable, long instanceId, AnimationState<Thornreaper> state) {
             super.setCustomAnimations(animatable, instanceId, state);
-            GeoBone head = getAnimationProcessor().getBone("head");
+            // "look" sits between the prothorax and the head and no animation keys it, so it is set outright
+            // every frame (never added to), and the animated head turn rides on top of it.
+            GeoBone look = getAnimationProcessor().getBone("look");
             EntityModelData data = state.getData(DataTickets.ENTITY_MODEL_DATA);
-            if (head == null || data == null) return;
-            head.setRotY(head.getRotY() + Mth.clamp(data.netHeadYaw(), -50f, 50f) * Mth.DEG_TO_RAD);
-            head.setRotX(head.getRotX() + Mth.clamp(data.headPitch(), -35f, 35f) * Mth.DEG_TO_RAD);
+            if (look == null) return;
+            // With nothing to look at, the look control turns the head back to the body, so this rests at 0 (forward).
+            float yaw = data == null ? 0f : Mth.clamp(Mth.wrapDegrees(data.netHeadYaw()), -50f, 50f);
+            float pitch = data == null ? 0f : Mth.clamp(data.headPitch(), -35f, 35f);
+            look.setRotY(yaw * Mth.DEG_TO_RAD);
+            look.setRotX(pitch * Mth.DEG_TO_RAD);
         }
     }
 

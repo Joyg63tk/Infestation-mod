@@ -845,6 +845,14 @@ public final class InfestationConfig {
             .comment("Damage of each of the 15 hits of the leap slash spin as a multiple of attack damage.")
             .defineInRange("spinMultiplier", 0.25, 0.0, 100.0);
 
+    public static final ModConfigSpec.DoubleValue THORNREAPER_TRAMPLE_MULTIPLIER = BUILDER
+            .comment("Damage dealt to anything it walks into or over (checked twice a second) as a multiple of attack damage.")
+            .defineInRange("trampleMultiplier", 0.3, 0.0, 100.0);
+
+    public static final ModConfigSpec.DoubleValue THORNREAPER_TRAMPLE_KNOCKBACK = BUILDER
+            .comment("Knockback strength when it walks into or over something.")
+            .defineInRange("trampleKnockback", 1.2, 0.0, 10.0);
+
     public static final ModConfigSpec.IntValue THORNREAPER_LEAP_COOLDOWN = BUILDER
             .comment("Seconds between leap slashes.")
             .defineInRange("leapCooldownSeconds", 10, 0, 600);
