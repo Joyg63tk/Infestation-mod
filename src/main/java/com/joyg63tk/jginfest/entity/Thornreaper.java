@@ -127,6 +127,8 @@ public class Thornreaper extends Monster implements GeoEntity {
     private static final double WALK_ANIM_SPEED = 0.32;
     /** Extra push per tick toward its path while it swims (water drag holds it to about 4 blocks a second). */
     private static final double SWIM_STROKE = 0.04;
+    /** The highest ledge it hauls itself up onto out of water or a pit; higher walls are left to the smash. */
+    private static final int CLIMB_HEIGHT = 6;
     /** Ticks its target may hide underneath it before it smashes the floor, and how far down it looks and breaks. */
     private static final int UNDER_SMASH_TICKS = 40, UNDER_SMASH_DEPTH = 8;
     private static final double BURY_DEPTH = 7.0;
@@ -166,6 +168,8 @@ public class Thornreaper extends Monster implements GeoEntity {
     private int stuckTicks;
     /** Ticks its target has spent underneath it, out of reach (for example under a platform it was lured onto). */
     private int underTicks;
+    /** Ticks before it may haul itself up onto another ledge. */
+    private int climbCooldown;
     /** Whether the current smash breaks the floor under it instead of the way ahead. */
     private boolean smashDown;
     private Vec3 lastProgressPos = Vec3.ZERO;
@@ -381,6 +385,7 @@ public class Thornreaper extends Monster implements GeoEntity {
         LivingEntity below = getTarget();
         underTicks = below != null && (act == Act.CHASE || act == Act.SLASH) && underneath(below) ? underTicks + 1 : 0;
         swim();
+        clamber(level);
         if (act == Act.BURIED) buried(level);
         else if (act != Act.DIG && act != Act.STAGGER && act != Act.DAZED && act != Act.PULLED && tickCount % 10 == 0) trample();
         LivingEntity t = getTarget();
@@ -406,6 +411,46 @@ public class Thornreaper extends Monster implements GeoEntity {
         Vec3 stroke = to.normalize().scale(SWIM_STROKE);
         setDeltaMovement(getDeltaMovement().add(stroke.x, 0, stroke.z));
         if (act == Act.CHASE || act == Act.IDLE) face(goal, 10f);
+    }
+
+    /**
+     * Step height only works on solid ground, so out of water, ice holes and pits it can't step up onto the edge. When it
+     * runs into a wall up to {@link #CLIMB_HEIGHT} blocks high (in water or on the ground) on the way to its prey, it
+     * hauls itself up onto the ledge with a jump.
+     */
+    private void clamber(ServerLevel level) {
+        if (climbCooldown > 0) climbCooldown--;
+        if (climbCooldown > 0 || !horizontalCollision || isBuried() || !(isInWater() || onGround())) return;
+        if (act != Act.CHASE && act != Act.IDLE && act != Act.SLASH && act != Act.VEILED) return;
+        Vec3 goal = null;
+        net.minecraft.world.level.pathfinder.Path path = getNavigation().getPath();
+        if (path != null && !path.isDone()) goal = Vec3.atBottomCenterOf(path.getNextNodePos());
+        else if (getTarget() != null && getTarget().isAlive()) goal = getTarget().position();
+        if (goal == null) return;
+        Vec3 dir = new Vec3(goal.x - getX(), 0, goal.z - getZ());
+        if (dir.lengthSqr() < 0.25) return;
+        dir = dir.normalize();
+        // the ledge: the first free block above a solid one, just past its front edge
+        Vec3 ahead = position().add(dir.scale(getBbWidth() / 2 + 0.6));
+        int feet = Mth.floor(getY() + 0.01);
+        int ledge = -1;
+        for (int k = 1; k <= CLIMB_HEIGHT; k++) {
+            BlockPos below = BlockPos.containing(ahead.x, feet + k - 1, ahead.z);
+            BlockPos at = below.above();
+            if (!level.getBlockState(below).getCollisionShape(level, below).isEmpty()
+                    && level.getBlockState(at).getCollisionShape(level, at).isEmpty()) {
+                ledge = k;
+                break;
+            }
+        }
+        if (ledge < 0) return;
+        double rise = ledge + 0.6 - (getY() - feet);
+        double up = Math.sqrt(2 * 0.08 * Math.max(rise, 0.5)) + 0.08;
+        setDeltaMovement(dir.x * 0.25, up, dir.z * 0.25);
+        hasImpulse = true;
+        climbCooldown = 15;
+        face(goal, 30f);
+        burst(ModParticles.BARK_CHIP.get(), ahead.add(0, ledge, 0), 12, 0.8, 0.2);
     }
 
     /** Walking into or over something hurts it and shoves it out from under the boss. */
