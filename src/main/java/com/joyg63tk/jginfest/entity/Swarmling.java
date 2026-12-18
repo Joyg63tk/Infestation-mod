@@ -4,6 +4,8 @@ import com.joyg63tk.jginfest.InfestationConfig;
 import com.joyg63tk.jginfest.block.entity.HiveCoreBlockEntity;
 import com.joyg63tk.jginfest.hive.HiveWorkers;
 import com.joyg63tk.jginfest.registry.ModTags;
+import com.joyg63tk.jginfest.siege.Breach;
+import com.joyg63tk.jginfest.siege.HullDamage;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.nbt.CompoundTag;
@@ -78,6 +80,8 @@ public class Swarmling extends Monster implements GeoEntity, HiveDweller {
     private static final int BITE_LENGTH = 10, BITE_HIT = 5;
     /** How far past its hitbox its jaws reach. */
     private static final double MELEE_REACH = 0.7;
+    /** How far from its eyes its jaws reach a block in its way. */
+    private static final double BLOCK_REACH = 1.4;
     /** Upward speed of a hop: a low, quick bound. */
     private static final double HOP_UP = 0.34, HOP_UP_HIGH = 0.52;
     private static final int HIVE_CHECK_EVERY = 20;
@@ -259,6 +263,10 @@ public class Swarmling extends Monster implements GeoEntity, HiveDweller {
         @Nullable
         private Path path;
         private int circleDir = 1;
+        /** The block the bite in hand is aimed at, when it is chewing through a hull or wall instead of biting its target. */
+        @Nullable
+        private Breach.Obstacle biteBlock;
+        private final Breach.Tracker breach = new Breach.Tracker(Swarmling.this, BLOCK_REACH);
         private float circleAngle;
         private int outside;
 
@@ -294,6 +302,8 @@ public class Swarmling extends Monster implements GeoEntity, HiveDweller {
             setPhase(Phase.HOP_IN);
             entityData.set(HOPPING, false);
             path = null;
+            biteBlock = null;
+            breach.reset();
             getNavigation().stop();
         }
 
@@ -324,6 +334,18 @@ public class Swarmling extends Monster implements GeoEntity, HiveDweller {
             double gap = edgeDistance(t);
             switch (phase) {
                 case HOP_IN -> {
+                    // A hull shielding its target, or a wall it can't get past: it hops up and chews through.
+                    Breach.Obstacle wall = breach.update(t);
+                    if (wall != null) {
+                        Vec3 p = wall.point();
+                        if (breach.inReach(wall) && onGround()) {
+                            biteBlock = wall;
+                            startBite();
+                        } else {
+                            hop(p.x - getX(), p.z - getZ(), 15f, 0.8, p.y - getY() > 0.5 ? HOP_UP_HIGH : HOP_UP);
+                        }
+                        return;
+                    }
                     if (gap <= MELEE_REACH) {
                         startBite();
                         return;
@@ -334,9 +356,15 @@ public class Swarmling extends Monster implements GeoEntity, HiveDweller {
                 }
                 case BITE -> {
                     getNavigation().stop();
-                    face(t.getX() - getX(), t.getZ() - getZ());
-                    if (ticks == BITE_HIT) bite(t);
+                    if (biteBlock != null) {
+                        face(biteBlock.point().x - getX(), biteBlock.point().z - getZ());
+                        if (ticks == BITE_HIT) biteBlock(biteBlock);
+                    } else {
+                        face(t.getX() - getX(), t.getZ() - getZ());
+                        if (ticks == BITE_HIT) bite(t);
+                    }
                     if (ticks >= BITE_LENGTH) {
+                        biteBlock = null;
                         hopsLeft = 2 + random.nextInt(2);
                         setPhase(Phase.HOP_OUT);
                     }
@@ -417,6 +445,14 @@ public class Swarmling extends Monster implements GeoEntity, HiveDweller {
             getNavigation().stop();
             setPhase(Phase.BITE);
             triggerAnim("attack", "bite");
+        }
+
+        private void biteBlock(Breach.Obstacle block) {
+            if (!(level() instanceof ServerLevel level)) return;
+            float damage = (float) (getAttributeValue(Attributes.ATTACK_DAMAGE) * InfestationConfig.SWARMLING_BITE_MULTIPLIER.get()
+                    * InfestationConfig.SWARMLING_BITE_HULL_MULTIPLIER.get());
+            playSound(SoundEvents.SILVERFISH_AMBIENT, 1.0f, 1.4f);
+            HullDamage.hit(level, block.pos(), damage, Swarmling.this);
         }
 
         private void bite(LivingEntity t) {

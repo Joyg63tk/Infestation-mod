@@ -36,6 +36,19 @@ repositories {
             includeGroup("com.eliotlash.mclib")
         }
     }
+    // Sable Companion: Sable's small MIT-licensed API for mods that want to work with its moving structures
+    // (Create Aeronautics airships and vehicles). It does nothing when Sable is not installed.
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'RyanHCode'
+                url = 'https://maven.ryanhcode.dev/releases'
+            }
+        }
+        filter {
+            includeGroup("dev.ryanhcode.sable-companion")
+        }
+    }
 }
 
 base {
@@ -126,6 +139,14 @@ configurations {
 dependencies {
     // GeckoLib: animated entity/block/item models (Blockbench .geo.json + .animation.json)
     implementation "software.bernie.geckolib:geckolib-neoforge-${minecraft_version}:${geckolib_version}"
+
+    // Sable Companion, bundled inside our jar (jar-in-jar) so players need nothing extra. With Sable installed it
+    // reports which blocks and entities are on a moving vehicle; without Sable it reports none.
+    jarJar(implementation("dev.ryanhcode.sable-companion:sable-companion-common-${minecraft_version}:[${sable_companion_version},)")) {
+        version {
+            prefer(project.sable_companion_version)
+        }
+    }
 
     // Example optional mod dependency with JEI
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime

@@ -5,6 +5,8 @@ import com.joyg63tk.jginfest.block.entity.HiveCoreBlockEntity;
 import com.joyg63tk.jginfest.hive.HiveWorkers;
 import com.joyg63tk.jginfest.hive.plan.HivePlan;
 import com.joyg63tk.jginfest.registry.ModTags;
+import com.joyg63tk.jginfest.siege.Breach;
+import com.joyg63tk.jginfest.siege.SableCompat;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.nbt.CompoundTag;
@@ -254,6 +256,9 @@ public class Spitter extends Monster implements GeoEntity, HiveDweller {
         targetSelector.addGoal(1, new HurtByTargetGoal(this));
         targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, 10, true, false,
                 p -> HiveMobs.isIntruder(p) && inGuardArea(p)));
+        // Anti-air: an intruder aboard a vehicle over its hive is a target even out of sight inside the hull.
+        targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, Player.class, 10, false, false,
+                p -> HiveMobs.isIntruder(p) && inGuardArea(p) && SableCompat.isOnVehicle(p)));
     }
 
     private boolean inGuardArea(LivingEntity e) {
@@ -282,6 +287,16 @@ public class Spitter extends Monster implements GeoEntity, HiveDweller {
         private boolean firingWeb;
         /** After backing away from a target that came too close, it plants again where it stopped. */
         private int retreat;
+        /**
+         * A vehicle hull or wall shielding a target it can't see: it fires at that instead. Looked for twice a second
+         * while the target is out of sight.
+         */
+        @Nullable
+        private Breach.Obstacle wall;
+        private int wallCheck;
+        /** The wall the shot in hand is aimed at, or null when it is aimed at the target. */
+        @Nullable
+        private Breach.Obstacle shotWall;
 
         SentryGoal() {
             setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
@@ -314,7 +329,31 @@ public class Spitter extends Monster implements GeoEntity, HiveDweller {
         public void stop() {
             state = State.MOVE;
             setStance(FREE);
+            wall = shotWall = null;
             getNavigation().stop();
+        }
+
+        /** Turns towards the target, or towards the hull or wall shielding it. */
+        private void aimAt(LivingEntity t, float maxTurn) {
+            Breach.Obstacle w = shotWall != null ? shotWall : wall;
+            if (w != null) turnTowards(w.point().x, w.point().z, maxTurn);
+            else turnTowards(t, maxTurn);
+        }
+
+        /** The hull or wall between it and an unseen target, refreshed every 10 ticks; null while the target is in sight. */
+        @Nullable
+        private Breach.Obstacle wall(LivingEntity t, boolean seen) {
+            if (seen) {
+                wall = null;
+                return null;
+            }
+            if (wall != null && level().getBlockState(wall.pos()).isAir()) wall = null;
+            if (--wallCheck <= 0) {
+                wallCheck = 10;
+                // Only blocks acid eats into: no point spitting at glass.
+                wall = Breach.between(Spitter.this, t, range() + 2, state -> !state.is(ModTags.ACID_RESISTANT));
+            }
+            return wall;
         }
 
         private double range() {
@@ -326,21 +365,28 @@ public class Spitter extends Monster implements GeoEntity, HiveDweller {
             if (reload > 0) reload--;
             LivingEntity t = getTarget();
             boolean valid = t != null && t.isAlive() && canAttack(t);
-            if (valid) getLookControl().setLookAt(t, 30f, 30f);
+            if (valid && wall == null) getLookControl().setLookAt(t, 30f, 30f);
+            else if (valid) getLookControl().setLookAt(wall.point().x, wall.point().y, wall.point().z, 30f, 30f);
             switch (state) {
                 case MOVE -> move(t, valid);
                 case PLANTING -> {
                     getNavigation().stop();
-                    if (valid) turnTowards(t, PLANTED_TURN);
+                    if (valid) aimAt(t, PLANTED_TURN);
                     if (++ticks >= PLANT_TICKS) state = State.PLANTED;
                 }
                 case PLANTED -> planted(t, valid);
                 case FIRING -> {
                     getNavigation().stop();
-                    if (valid) turnTowards(t, PLANTED_TURN);
+                    if (valid) aimAt(t, PLANTED_TURN);
                     ticks++;
-                    if (ticks == (firingWeb ? WEB_RELEASE : ACID_RELEASE) && valid) shoot(t, firingWeb);
-                    if (ticks >= (firingWeb ? WEB_LENGTH : ACID_LENGTH)) state = State.PLANTED;
+                    if (ticks == (firingWeb ? WEB_RELEASE : ACID_RELEASE) && valid) {
+                        if (shotWall != null) shootAt(shotWall.point(), !shotWall.vehicle());
+                        else shoot(t, firingWeb);
+                    }
+                    if (ticks >= (firingWeb ? WEB_LENGTH : ACID_LENGTH)) {
+                        state = State.PLANTED;
+                        shotWall = null;
+                    }
                 }
                 case UNPLANTING -> {
                     getNavigation().stop();
@@ -369,7 +415,9 @@ public class Spitter extends Monster implements GeoEntity, HiveDweller {
             boolean seen = getSensing().hasLineOfSight(t);
             // Too close: back off first, unless there is nowhere to go.
             if (seen && dist <= TOO_CLOSE && backOff(t)) return;
-            if (seen && dist <= range() * 0.85) {
+            // In range of a target it can't see behind a hull or wall: it plants and fires at that.
+            boolean shielded = !seen && dist <= range() * 0.85 && wall(t, false) != null;
+            if ((seen || shielded) && dist <= range() * 0.85) {
                 lost = close = 0;
                 getNavigation().stop();
                 state = State.PLANTING;
@@ -387,20 +435,25 @@ public class Spitter extends Monster implements GeoEntity, HiveDweller {
                 unplant();
                 return;
             }
-            turnTowards(t, PLANTED_TURN);
             double dist = distanceTo(t);
             boolean seen = getSensing().hasLineOfSight(t);
-            boolean aimed = facing(t.getX(), t.getZ(), FIRE_HALF_ANGLE);
+            Breach.Obstacle shield = wall(t, seen);
+            aimAt(t, PLANTED_TURN);
+            boolean aimed = shield != null ? facing(shield.point().x, shield.point().z, FIRE_HALF_ANGLE)
+                    : facing(t.getX(), t.getZ(), FIRE_HALF_ANGLE);
+            boolean engageable = seen || shield != null;
             // It cannot chase while planted: give up the spot when the target stays out of reach a while.
-            lost = (!seen || dist > range() + 2 || !inGuardArea(t)) ? lost + 1 : 0;
+            lost = (!engageable || dist > range() + 2 || !inGuardArea(t)) ? lost + 1 : 0;
             close = dist < TOO_CLOSE ? close + 1 : 0;
             if (lost > 40 || close > 20) {
                 if (close > 20) retreat = 40;
                 unplant();
                 return;
             }
-            if (reload <= 0 && seen && aimed && dist <= range() + 2) {
-                firingWeb = shots % WEB_EVERY == WEB_EVERY - 1;
+            if (reload <= 0 && engageable && aimed && dist <= range() + 2) {
+                // At a wall it fires only acid: a web trap is for the target's feet.
+                shotWall = seen ? null : shield;
+                firingWeb = shotWall == null && shots % WEB_EVERY == WEB_EVERY - 1;
                 shots++;
                 state = State.FIRING;
                 ticks = 0;
@@ -449,13 +502,32 @@ public class Spitter extends Monster implements GeoEntity, HiveDweller {
             playSound(SoundEvents.WOOL_PLACE, 1.2f, 0.5f);
         } else {
             float damage = (float) (getAttributeValue(Attributes.ATTACK_DAMAGE) * InfestationConfig.SPITTER_ACID_MULTIPLIER.get());
-            AcidSpit spit = new AcidSpit(level(), this, damage, 0, 1);
+            AcidSpit spit = new AcidSpit(level(), this, damage, 0, 1)
+                    .hull(InfestationConfig.SPITTER_ACID_HULL_MULTIPLIER.get().floatValue(), false);
             spit.setPos(mouth);
             double dy = t.getY(0.5) - mouth.y;
             spit.shoot(dx, dy + dist * 0.2, dz, 1.6f, 3f);
             level().addFreshEntity(spit);
             playSound(SoundEvents.LLAMA_SPIT, 1.0f, 0.8f);
         }
+    }
+
+    /**
+     * An acid glob at a hull or wall shielding its target ({@code siege}: it eats into whatever block it hits). Aimed
+     * straight at the point with the same small lift as a normal shot.
+     */
+    private void shootAt(Vec3 point, boolean siege) {
+        double yaw = Math.toRadians(yBodyRot);
+        Vec3 mouth = position().add(-Math.sin(yaw) * 1.3, 0.45, Math.cos(yaw) * 1.3);
+        double dx = point.x - mouth.x, dy = point.y - mouth.y, dz = point.z - mouth.z;
+        double dist = Math.sqrt(dx * dx + dz * dz);
+        float damage = (float) (getAttributeValue(Attributes.ATTACK_DAMAGE) * InfestationConfig.SPITTER_ACID_MULTIPLIER.get());
+        AcidSpit spit = new AcidSpit(level(), this, damage, 0, 1)
+                .hull(InfestationConfig.SPITTER_ACID_HULL_MULTIPLIER.get().floatValue(), siege);
+        spit.setPos(mouth);
+        spit.shoot(dx, dy + dist * 0.2, dz, 1.6f, 1.5f);
+        level().addFreshEntity(spit);
+        playSound(SoundEvents.LLAMA_SPIT, 1.0f, 0.8f);
     }
 
     /** Whether a point lies within {@code halfAngle} degrees of the way it faces. */
@@ -468,7 +540,11 @@ public class Spitter extends Monster implements GeoEntity, HiveDweller {
     }
 
     private void turnTowards(LivingEntity t, float maxTurn) {
-        float wanted = (float) (Mth.atan2(t.getZ() - getZ(), t.getX() - getX()) * Mth.RAD_TO_DEG) - 90f;
+        turnTowards(t.getX(), t.getZ(), maxTurn);
+    }
+
+    private void turnTowards(double x, double z, float maxTurn) {
+        float wanted = (float) (Mth.atan2(z - getZ(), x - getX()) * Mth.RAD_TO_DEG) - 90f;
         setYRot(Mth.approachDegrees(getYRot(), wanted, maxTurn));
         yBodyRot = getYRot();
         yHeadRot = getYRot();
