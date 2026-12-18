@@ -120,6 +120,8 @@ public class Thornreaper extends Monster implements GeoEntity {
     private static final double SPIN_RADIUS = 7.0;
     /** Ticks it must stay buried before it may come out again. */
     private static final int MIN_BURIED = 60;
+    /** Extra push per tick toward its path while it swims (water drag holds it to about 4 blocks a second). */
+    private static final double SWIM_STROKE = 0.04;
     /** Ticks its target may hide underneath it before it smashes the floor, and how far down it looks and breaks. */
     private static final int UNDER_SMASH_TICKS = 40, UNDER_SMASH_DEPTH = 8;
     private static final double BURY_DEPTH = 7.0;
@@ -373,6 +375,7 @@ public class Thornreaper extends Monster implements GeoEntity {
         if (burrowCooldown > 0) burrowCooldown--;
         LivingEntity below = getTarget();
         underTicks = below != null && (act == Act.CHASE || act == Act.SLASH) && underneath(below) ? underTicks + 1 : 0;
+        swim();
         if (act == Act.BURIED) buried(level);
         else if (act != Act.DIG && act != Act.STAGGER && act != Act.DAZED && act != Act.PULLED && tickCount % 10 == 0) trample();
         LivingEntity t = getTarget();
@@ -380,6 +383,24 @@ public class Thornreaper extends Monster implements GeoEntity {
             case IDLE, CHASE, SLASH, AMBUSH, RISE, SPRAY_START, VEILED, LEAP_START, SMASH -> true;
             default -> false;
         }) getLookControl().setLookAt(t, 30f, 30f);
+    }
+
+    /**
+     * Vanilla water movement barely shifts something its size, so while it swims it strokes toward the next point of its
+     * path (or straight at its target) on top of the usual drift.
+     */
+    private void swim() {
+        if (!isInWater() || isBuried()) return;
+        Vec3 goal = null;
+        net.minecraft.world.level.pathfinder.Path path = getNavigation().getPath();
+        if (path != null && !path.isDone()) goal = Vec3.atBottomCenterOf(path.getNextNodePos());
+        else if (getTarget() != null && getTarget().isAlive() && (act == Act.CHASE || act == Act.SLASH)) goal = getTarget().position();
+        if (goal == null) return;
+        Vec3 to = new Vec3(goal.x - getX(), 0, goal.z - getZ());
+        if (to.lengthSqr() < 0.25) return;
+        Vec3 stroke = to.normalize().scale(SWIM_STROKE);
+        setDeltaMovement(getDeltaMovement().add(stroke.x, 0, stroke.z));
+        if (act == Act.CHASE || act == Act.IDLE) face(goal, 10f);
     }
 
     /** Walking into or over something hurts it and shoves it out from under the boss. */
@@ -425,7 +446,8 @@ public class Thornreaper extends Monster implements GeoEntity {
     /** Everything it does, as one state machine. */
     private final class BossGoal extends Goal {
         BossGoal() {
-            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP));
+            // No JUMP flag: the FloatGoal holds JUMP while it swims, and sharing it would switch this whole goal off in water.
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
         }
 
         @Override
