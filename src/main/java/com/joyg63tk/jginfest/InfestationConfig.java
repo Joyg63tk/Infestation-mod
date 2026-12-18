@@ -772,8 +772,9 @@ public final class InfestationConfig {
                 "each block a hive mob hits: cracks show as it builds up and the block breaks when it reaches the block's hull HP",
                 "(its hardness times hullHpPerHardness). A hit deals the attack's damage times that attack's hull multiplier (set in",
                 "each mob's section) times damageScale. Vehicles are moving structures from Sable (Create Aeronautics airships, planes,",
-                "tanks and walkers); with Sable not installed there are none. Hive blocks and blocks in the jginfest:breach_immune tag",
-                "(natural terrain by default) are never damaged, and nothing is when the mobGriefing game rule is off.").push("block_damage");
+                "tanks and walkers); with Sable not installed there are none. Hive blocks and blocks of maxHardness or more are never",
+                "damaged, natural terrain (the jginfest:breach_immune tag) only by terrainDiggers, glass and the like (the",
+                "jginfest:acid_resistant tag) not by acid, and nothing is when the mobGriefing game rule is off.").push("block_damage");
     }
 
     public static final ModConfigSpec.BooleanValue DAMAGE_VEHICLES = BUILDER
@@ -785,7 +786,7 @@ public final class InfestationConfig {
             .define("playerBases", true);
 
     public static final ModConfigSpec.DoubleValue HULL_HP_PER_HARDNESS = BUILDER
-            .comment("Hull HP per point of block hardness. Planks (hardness 2) have 20 HP at 10, iron blocks (5) 50, obsidian (50) 500.")
+            .comment("Hull HP per point of block hardness. Planks (hardness 2) have 20 HP at 10, iron blocks (5) 50, ancient debris (30) 300.")
             .defineInRange("hullHpPerHardness", 10.0, 0.1, 10000.0);
 
     public static final ModConfigSpec.DoubleValue HULL_DAMAGE_SCALE = BUILDER
@@ -799,6 +800,16 @@ public final class InfestationConfig {
     public static final ModConfigSpec.IntValue HULL_MAX_TRACKED_BLOCKS = BUILDER
             .comment("Most damaged blocks tracked at once per dimension. Past this, hits only break blocks they can break outright.")
             .defineInRange("maxTrackedBlocks", 4096, 16, 1000000);
+
+    public static final ModConfigSpec.DoubleValue MAX_BREAKABLE_HARDNESS = BUILDER
+            .comment("Blocks this hard or harder can't be broken by hive mobs, on vehicles or in bases. Obsidian, crying obsidian",
+                    "and netherite blocks are 50; raise it past 50 to let them through.")
+            .defineInRange("maxHardness", 50.0, 0.0, 1000000.0);
+
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> TERRAIN_DIGGERS = BUILDER
+            .comment("Mobs that may also dig through natural terrain (blocks in the jginfest:breach_immune tag) to reach a target.",
+                    "Entity ids, such as jginfest:corpse_beetle.")
+            .defineListAllowEmpty("terrainDiggers", List.of("jginfest:corpse_beetle"), () -> "", o -> o instanceof String);
 
     public static final ModConfigSpec.IntValue BREACH_STUCK_SECONDS = BUILDER
             .comment("How long a melee hive mob must be stuck, unable to reach its target, before it starts breaking through what",

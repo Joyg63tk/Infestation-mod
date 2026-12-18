@@ -6,6 +6,7 @@ import com.joyg63tk.jginfest.registry.ModTags;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
@@ -32,6 +33,9 @@ import java.util.Map;
  * therefore last longer on their own. A tally fades if the block is left alone for {@code fadeSeconds}.
  * <p>
  * The tallies are kept in memory on the server only: they are short-lived, so they are not saved with the world.
+ * Blocks at or above {@code maxHardness} (obsidian, by default) are never broken. Natural terrain (the breach_immune
+ * tag) is only broken by the mobs listed in {@code terrainDiggers}.
+ * <p>
  * Explosions don't use this: vanilla, and Sable for vehicles, already break blocks by blast resistance.
  */
 @EventBusSubscriber(modid = Infestation.MODID)
@@ -61,9 +65,19 @@ public final class HullDamage {
         if (!server.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) return false;
         BlockState state = level.getBlockState(pos);
         if (state.isAir() || state.getBlock() instanceof LiquidBlock || state.is(ModTags.HIVE_BLOCKS)) return false;
-        if (state.getDestroySpeed(level, pos) < 0) return false; // bedrock, barriers and the like
+        float hardness = state.getDestroySpeed(level, pos);
+        if (hardness < 0) return false; // bedrock, barriers and the like
+        if (hardness >= InfestationConfig.MAX_BREAKABLE_HARDNESS.get()) return false; // obsidian and harder, by default
         if (SableCompat.isVehicleBlock(level, pos)) return InfestationConfig.DAMAGE_VEHICLES.get();
-        return InfestationConfig.DAMAGE_PLAYER_BASES.get() && !state.is(ModTags.BREACH_IMMUNE);
+        if (!InfestationConfig.DAMAGE_PLAYER_BASES.get()) return false;
+        return !state.is(ModTags.BREACH_IMMUNE) || canDigTerrain(attacker);
+    }
+
+    /** True if this mob is one of block_damage.terrainDiggers, which may break natural terrain too. */
+    public static boolean canDigTerrain(@Nullable Entity attacker) {
+        if (attacker == null) return false;
+        String id = BuiltInRegistries.ENTITY_TYPE.getKey(attacker.getType()).toString();
+        return InfestationConfig.TERRAIN_DIGGERS.get().contains(id);
     }
 
     /** The damage a block takes before it breaks. */

@@ -20,5 +20,8 @@ public final class ModTags {
      */
     public static final TagKey<Block> PRIORITY_HULL_TARGETS = TagKey.create(Registries.BLOCK, Infestation.id("priority_hull_targets"));
 
+    /** Blocks acid doesn't eat into, such as glass and fired clay. Hive mobs' bites and rams still break them. */
+    public static final TagKey<Block> ACID_RESISTANT = TagKey.create(Registries.BLOCK, Infestation.id("acid_resistant"));
+
     private ModTags() {}
 }

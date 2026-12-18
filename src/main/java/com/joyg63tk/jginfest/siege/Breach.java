@@ -8,11 +8,14 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.function.Predicate;
 
 /**
  * Finding the block between a hive mob and its target: a vehicle hull shielding the target, or a wall it can't get
@@ -36,6 +39,12 @@ public final class Breach {
      */
     @Nullable
     public static Obstacle between(Mob mob, Entity target, double maxDistance) {
+        return between(mob, target, maxDistance, state -> true);
+    }
+
+    /** As {@link #between(Mob, Entity, double)}, skipping blocks the mob's attack can't hurt (such as glass for acid). */
+    @Nullable
+    public static Obstacle between(Mob mob, Entity target, double maxDistance, Predicate<BlockState> hurtable) {
         Level level = mob.level();
         Vec3 to = new Vec3(target.getX(), target.getY(0.5), target.getZ());
         Obstacle best = null;
@@ -49,23 +58,24 @@ public final class Breach {
             double dist = point.distanceTo(from);
             if (dist > maxDistance || dist >= bestDist) continue;
             BlockPos pos = hit.getBlockPos();
-            if (!HullDamage.canDamage(level, pos, mob)) continue;
+            if (!HullDamage.canDamage(level, pos, mob) || !hurtable.test(level.getBlockState(pos))) continue;
             best = new Obstacle(pos.immutable(), point, SableCompat.isVehicleBlock(level, pos));
             bestDist = dist;
         }
-        if (best != null && best.vehicle()) best = preferPriority(mob, best, maxDistance);
+        if (best != null && best.vehicle()) best = preferPriority(mob, best, maxDistance, hurtable);
         return best;
     }
 
     /** Swaps a vehicle obstacle for a priority hull target (an engine, a propeller) within 2 blocks of it, if any. */
-    private static Obstacle preferPriority(Mob mob, Obstacle found, double maxDistance) {
+    private static Obstacle preferPriority(Mob mob, Obstacle found, double maxDistance, Predicate<BlockState> hurtable) {
         Level level = mob.level();
         if (level.getBlockState(found.pos()).is(ModTags.PRIORITY_HULL_TARGETS)) return found;
         Obstacle best = null;
         double bestDist = Double.MAX_VALUE;
         Vec3 eye = mob.getEyePosition();
         for (BlockPos p : BlockPos.betweenClosed(found.pos().offset(-2, -2, -2), found.pos().offset(2, 2, 2))) {
-            if (!level.getBlockState(p).is(ModTags.PRIORITY_HULL_TARGETS) || !SableCompat.isVehicleBlock(level, p)) continue;
+            BlockState state = level.getBlockState(p);
+            if (!state.is(ModTags.PRIORITY_HULL_TARGETS) || !hurtable.test(state) || !SableCompat.isVehicleBlock(level, p)) continue;
             Vec3 point = SableCompat.toWorld(level, Vec3.atCenterOf(p));
             double dist = point.distanceTo(eye);
             if (dist > maxDistance + 0.5 || dist >= bestDist || !HullDamage.canDamage(level, p, mob)) continue;

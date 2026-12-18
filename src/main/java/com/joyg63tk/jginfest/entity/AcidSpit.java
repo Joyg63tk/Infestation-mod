@@ -140,7 +140,8 @@ public class AcidSpit extends Projectile {
 
     /**
      * Acid eats into the block it splashes: the block hit takes the full hull damage and the blocks around it a quarter.
-     * Vehicle blocks always; other blocks only when the shot was aimed at a wall (see {@link #siege}).
+     * Vehicle blocks always; other blocks only when the shot was aimed at a wall (see {@link #siege}). Glass and other
+     * blocks in the acid_resistant tag don't react to it.
      */
     @Override
     protected void onHitBlock(BlockHitResult result) {
@@ -148,11 +149,14 @@ public class AcidSpit extends Projectile {
         if (!(level() instanceof ServerLevel level) || hullMultiplier <= 0 || !(getOwner() instanceof LivingEntity owner)) return;
         BlockPos pos = result.getBlockPos();
         float amount = damage * hullMultiplier;
+        corrode(level, pos, amount, owner);
+        for (Direction d : Direction.values()) corrode(level, pos.relative(d), amount * 0.25f, owner);
+    }
+
+    /** Eats into one block: not glass and the like (the acid_resistant tag), and only vehicle blocks unless it was a siege shot. */
+    private void corrode(ServerLevel level, BlockPos pos, float amount, LivingEntity owner) {
+        if (level.getBlockState(pos).is(ModTags.ACID_RESISTANT)) return;
         if (siege || SableCompat.isVehicleBlock(level, pos)) HullDamage.hit(level, pos, amount, owner);
-        for (Direction d : Direction.values()) {
-            BlockPos side = pos.relative(d);
-            if (siege || SableCompat.isVehicleBlock(level, side)) HullDamage.hit(level, side, amount * 0.25f, owner);
-        }
     }
 
     @Override

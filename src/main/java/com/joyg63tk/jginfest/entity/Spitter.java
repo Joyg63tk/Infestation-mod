@@ -350,7 +350,8 @@ public class Spitter extends Monster implements GeoEntity, HiveDweller {
             if (wall != null && level().getBlockState(wall.pos()).isAir()) wall = null;
             if (--wallCheck <= 0) {
                 wallCheck = 10;
-                wall = Breach.between(Spitter.this, t, range() + 2);
+                // Only blocks acid eats into: no point spitting at glass.
+                wall = Breach.between(Spitter.this, t, range() + 2, state -> !state.is(ModTags.ACID_RESISTANT));
             }
             return wall;
         }
