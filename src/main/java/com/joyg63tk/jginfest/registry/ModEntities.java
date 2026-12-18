@@ -6,6 +6,8 @@ import com.joyg63tk.jginfest.entity.CorpseBeetle;
 import com.joyg63tk.jginfest.entity.Lurker;
 import com.joyg63tk.jginfest.entity.Spitter;
 import com.joyg63tk.jginfest.entity.Swarmling;
+import com.joyg63tk.jginfest.entity.ThornNeedle;
+import com.joyg63tk.jginfest.entity.Thornreaper;
 import com.joyg63tk.jginfest.entity.WebShot;
 import com.joyg63tk.jginfest.entity.Forager;
 import com.joyg63tk.jginfest.entity.Grazer;
@@ -104,6 +106,25 @@ public final class ModEntities {
                     .clientTrackingRange(8)
                     .build(Infestation.id("swarmling").toString()));
 
+    /**
+     * The Thornreaper, a 9-block giant mantis boss (Behemoth). The hitbox covers its body and raised neck; the long
+     * abdomen, legs and scythes reach past it. It fits nowhere small: it lives on the surface.
+     */
+    public static final DeferredHolder<EntityType<?>, EntityType<Thornreaper>> THORNREAPER = ModRegistries.ENTITY_TYPES.register("thornreaper",
+            () -> EntityType.Builder.of(Thornreaper::new, MobCategory.MONSTER)
+                    .sized(3.5f, 5.5f)
+                    .eyeHeight(5.0f)
+                    .clientTrackingRange(16)
+                    .build(Infestation.id("thornreaper").toString()));
+
+    /** A poison needle of the Thornreaper's needle spray. */
+    public static final DeferredHolder<EntityType<?>, EntityType<ThornNeedle>> THORN_NEEDLE = ModRegistries.ENTITY_TYPES.register("thorn_needle",
+            () -> EntityType.Builder.<ThornNeedle>of(ThornNeedle::new, MobCategory.MISC)
+                    .sized(0.25f, 0.25f)
+                    .clientTrackingRange(6)
+                    .updateInterval(2)
+                    .build(Infestation.id("thorn_needle").toString()));
+
     /** The Spitter's silk wad, which lands as a web trap. */
     public static final DeferredHolder<EntityType<?>, EntityType<WebShot>> WEB_SHOT = ModRegistries.ENTITY_TYPES.register("web_shot",
             () -> EntityType.Builder.<WebShot>of(WebShot::new, MobCategory.MISC)
@@ -133,6 +154,7 @@ public final class ModEntities {
         event.put(SPITTER.get(), Spitter.createAttributes().build());
         event.put(LURKER.get(), Lurker.createAttributes().build());
         event.put(SWARMLING.get(), Swarmling.createAttributes().build());
+        event.put(THORNREAPER.get(), Thornreaper.createAttributes().build());
         event.put(GRAZER.get(), HiveWorker.createWorkerAttributes().build());
         event.put(REPLETE.get(), HiveWorker.createWorkerAttributes().build());
     }

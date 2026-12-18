@@ -54,6 +54,9 @@ public final class ModItems {
     public static final DeferredItem<DeferredSpawnEggItem> SWARMLING_SPAWN_EGG = ModRegistries.ITEMS.register("swarmling_spawn_egg",
             () -> new DeferredSpawnEggItem(ModEntities.SWARMLING, 0x8C3A96, 0x9CD640, new Item.Properties()));
 
+    public static final DeferredItem<DeferredSpawnEggItem> THORNREAPER_SPAWN_EGG = ModRegistries.ITEMS.register("thornreaper_spawn_egg",
+            () -> new DeferredSpawnEggItem(ModEntities.THORNREAPER, 0x56892C, 0x6E5032, new Item.Properties()));
+
     /** Dropped by Spitters: the gland that brews their acid. A crafting ingredient for later. */
     public static final DeferredItem<Item> ACID_GLAND = ModRegistries.ITEMS.registerSimpleItem("acid_gland",
             new Item.Properties());

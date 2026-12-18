@@ -10,6 +10,7 @@ import com.joyg63tk.jginfest.block.PupaEggBlock;
 import com.joyg63tk.jginfest.block.ResinCocoonBlock;
 import com.joyg63tk.jginfest.block.TrapWebBlock;
 import com.joyg63tk.jginfest.block.LurkerBurrowBlock;
+import com.joyg63tk.jginfest.block.ThornreaperBurrowBlock;
 import com.joyg63tk.jginfest.block.WebTrapBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
@@ -91,6 +92,13 @@ public final class ModBlocks {
             () -> new LurkerBurrowBlock(BlockBehaviour.Properties.of().mapColor(MapColor.NONE).strength(0.8f).sound(SoundType.WOOL)
                     .noCollission().noOcclusion().noLootTable().pushReaction(PushReaction.DESTROY)
                     .isValidSpawn((state, level, pos, type) -> false)));
+    /**
+     * The centre block of a Thornreaper's burrow. Breaking it while the boss is buried pulls it out dazed. No item,
+     * no drops.
+     */
+    public static final DeferredBlock<ThornreaperBurrowBlock> THORNREAPER_BURROW = ModRegistries.BLOCKS.register("thornreaper_burrow",
+            () -> new ThornreaperBurrowBlock(BlockBehaviour.Properties.of().mapColor(MapColor.DIRT).strength(1.5f).sound(SoundType.ROOTED_DIRT)
+                    .noLootTable().pushReaction(PushReaction.BLOCK).isValidSpawn((state, level, pos, type) -> false)));
     /** Cobweb from a sprung web trap: holds like a cobweb, vanishes on its own. No item, no drops. */
     public static final DeferredBlock<TrapWebBlock> TRAP_WEB = ModRegistries.BLOCKS.register("trap_web",
             () -> new TrapWebBlock(BlockBehaviour.Properties.of().mapColor(MapColor.WOOL).sound(SoundType.COBWEB).forceSolidOn()

@@ -1,6 +1,7 @@
 package com.joyg63tk.jginfest.registry;
 
 import com.joyg63tk.jginfest.Infestation;
+import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.EntityType;
@@ -22,6 +23,8 @@ public final class ModRegistries {
             DeferredRegister.create(Registries.ENTITY_TYPE, Infestation.MODID);
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITY_TYPES =
             DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, Infestation.MODID);
+    public static final DeferredRegister<ParticleType<?>> PARTICLE_TYPES =
+            DeferredRegister.create(Registries.PARTICLE_TYPE, Infestation.MODID);
     public static final DeferredRegister<SoundEvent> SOUND_EVENTS =
             DeferredRegister.create(Registries.SOUND_EVENT, Infestation.MODID);
     public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS =
@@ -41,11 +44,13 @@ public final class ModRegistries {
         ModBlockEntities.init();
         ModStructures.init();
         ModCreativeTabs.init();
+        ModParticles.init();
 
         BLOCKS.register(modEventBus);
         ITEMS.register(modEventBus);
         ENTITY_TYPES.register(modEventBus);
         BLOCK_ENTITY_TYPES.register(modEventBus);
+        PARTICLE_TYPES.register(modEventBus);
         SOUND_EVENTS.register(modEventBus);
         CREATIVE_MODE_TABS.register(modEventBus);
         STRUCTURE_TYPES.register(modEventBus);
