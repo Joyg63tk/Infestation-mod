@@ -92,6 +92,7 @@ public class Thornreaper extends Monster implements GeoEntity {
     // ------------------------------------------------------------------ animations (thornreaper.animation.json)
     private static final String A = "animation.thornreaper.";
     private static final RawAnimation IDLE = loop("idle"), WALK = loop("walk"), GUARD = loop("guard"), GUARD_WALK = loop("guard_walk"),
+            DEATH = RawAnimation.begin().thenPlayAndHold(A + "death"),
             DAZED = loop("stagger_loop"), SPRAY_LOOP = loop("spray_loop"), LEAP_AIR = loop("leap_air"), BURIED_LOOP = loop("burrow_hidden");
 
     private static RawAnimation loop(String name) {
@@ -120,6 +121,10 @@ public class Thornreaper extends Monster implements GeoEntity {
     private static final double SPIN_RADIUS = 7.0;
     /** Ticks it must stay buried before it may come out again. */
     private static final int MIN_BURIED = 60;
+    /** Ticks from death to removal: the 3 s death animation, then a second lying still. */
+    private static final int DEATH_TICKS = 80;
+    /** The movement speed the walk animations were keyed for. */
+    private static final double WALK_ANIM_SPEED = 0.32;
     /** Extra push per tick toward its path while it swims (water drag holds it to about 4 blocks a second). */
     private static final double SWIM_STROKE = 0.04;
     /** Ticks its target may hide underneath it before it smashes the floor, and how far down it looks and breaks. */
@@ -1288,6 +1293,18 @@ public class Thornreaper extends Monster implements GeoEntity {
     public void die(DamageSource source) {
         if (burrow != null && level().getBlockState(burrow).is(ModBlocks.THORNREAPER_BURROW.get())) level().setBlock(burrow, burrowGround, Block.UPDATE_ALL);
         super.die(source);
+        if (!level().isClientSide) stopTriggeredAnim("attack", null);
+        getNavigation().stop();
+    }
+
+    /** It plays its 3 s death collapse and lies still for a moment before it goes up in smoke. */
+    @Override
+    protected void tickDeath() {
+        ++deathTime;
+        if (deathTime >= DEATH_TICKS && !level().isClientSide && !isRemoved()) {
+            level().broadcastEntityEvent(this, (byte) 60);
+            remove(RemovalReason.KILLED);
+        }
     }
 
     // ------------------------------------------------------------------ helpers
@@ -1512,7 +1529,14 @@ public class Thornreaper extends Monster implements GeoEntity {
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         controllers.add(new AnimationController<>(this, "movement", 4, state -> {
+            if (isDeadOrDying()) {
+                state.getController().setAnimationSpeed(1.0);
+                return state.setAndContinue(DEATH);
+            }
             boolean walking = HiveMobs.isWalking(state);
+            // The walk cycles were keyed for the old default speed (0.32): play them faster or slower to match, so the feet don't slide.
+            state.getController().setAnimationSpeed(walking
+                    ? Mth.clamp(getAttributeValue(Attributes.MOVEMENT_SPEED) / WALK_ANIM_SPEED, 0.5, 3.0) : 1.0);
             return state.setAndContinue(switch (entityData.get(POSE)) {
                 case POSE_GUARD -> walking ? GUARD_WALK : GUARD;
                 case POSE_DAZED -> DAZED;

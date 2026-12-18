@@ -37,7 +37,7 @@ public class ThornreaperPart extends PartEntity<Thornreaper> {
 
     @Override
     public boolean isPickable() {
-        return !getParent().isBuried() && !getParent().isVeiled();
+        return !getParent().isBuried() && !getParent().isVeiled() && !getParent().isDeadOrDying();
     }
 
     @Override

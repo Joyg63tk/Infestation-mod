@@ -50,6 +50,12 @@ public class ThornreaperRenderer extends GeoEntityRenderer<Thornreaper> {
         }
     }
 
+    /** No vanilla tip-over on death: the death animation lays it down. */
+    @Override
+    protected float getDeathMaxRotation(Thornreaper animatable) {
+        return 0f;
+    }
+
     @Override
     public boolean shouldRender(Thornreaper entity, Frustum frustum, double camX, double camY, double camZ) {
         return !entity.isVeiled() && !entity.isBuried() && super.shouldRender(entity, frustum, camX, camY, camZ);
