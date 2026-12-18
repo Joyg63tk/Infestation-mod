@@ -22,6 +22,7 @@ public class InfestationClient {
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         modEventBus.addListener(InfestationClient::clientSetup);
         modEventBus.addListener(InfestationClient::registerRenderers);
+        modEventBus.addListener(ThornParticle::register);
     }
 
     private static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
@@ -32,12 +33,14 @@ public class InfestationClient {
         event.registerEntityRenderer(ModEntities.SPITTER.get(), SpitterRenderer::new);
         event.registerEntityRenderer(ModEntities.LURKER.get(), LurkerRenderer::new);
         event.registerEntityRenderer(ModEntities.SWARMLING.get(), SwarmlingRenderer::new);
+        event.registerEntityRenderer(ModEntities.THORNREAPER.get(), ThornreaperRenderer::new);
         event.registerEntityRenderer(ModEntities.GRAZER.get(), ctx -> new HiveWorkerRenderer<>(ctx, "grazer", 0.8f));
         // The Replete has no head to turn: its mouth sits on top of its cone.
         event.registerEntityRenderer(ModEntities.REPLETE.get(), ctx -> new HiveWorkerRenderer<>(ctx, "replete", 0.8f, false));
-        // The acid spit and the web shot are drawn with particles only.
+        // The acid spit, the web shot and the thorn needle are drawn with particles only.
         event.registerEntityRenderer(ModEntities.ACID_SPIT.get(), NoopRenderer::new);
         event.registerEntityRenderer(ModEntities.WEB_SHOT.get(), NoopRenderer::new);
+        event.registerEntityRenderer(ModEntities.THORN_NEEDLE.get(), NoopRenderer::new);
     }
 
     private static void clientSetup(FMLClientSetupEvent event) {

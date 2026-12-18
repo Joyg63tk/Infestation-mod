@@ -766,6 +766,122 @@ public final class InfestationConfig {
         BUILDER.pop(); // replete
     }
 
+    // ------------------------------------------------------------------ thornreaper (mantis Behemoth)
+    static {
+        BUILDER.comment("The Thornreaper, a giant mantis boss (Behemoth). It waits perfectly still, ambushes anyone who comes close and",
+                "fights in phases: every 20% of its health it loses, it staggers and unlocks a new attack (invisible ambush,",
+                "needle spray, leap slash, defensive burrow). Every attack's damage is attackDamage times its multiplier.",
+                "Stat changes apply to Thornreapers already in the world the next time they load.").push("thornreaper");
+    }
+
+    public static final ModConfigSpec.DoubleValue THORNREAPER_HEALTH = BUILDER
+            .defineInRange("health", 400.0, 1.0, 100000.0);
+
+    public static final ModConfigSpec.DoubleValue THORNREAPER_ARMOR = BUILDER
+            .comment("Armor points (values above 30 are capped by the game).")
+            .defineInRange("armor", 12.0, 0.0, 30.0);
+
+    public static final ModConfigSpec.DoubleValue THORNREAPER_DAMAGE = BUILDER
+            .comment("Attack damage. Each attack deals this times its multiplier.")
+            .defineInRange("attackDamage", 14.0, 0.0, 10000.0);
+
+    public static final ModConfigSpec.DoubleValue THORNREAPER_SPEED = BUILDER
+            .comment("Movement speed while it chases (it walks at half this behind its guard).")
+            .defineInRange("movementSpeed", 0.32, 0.0, 1.0);
+
+    public static final ModConfigSpec.DoubleValue THORNREAPER_AMBUSH_RANGE = BUILDER
+            .comment("How close a player must come to a waiting (or buried) Thornreaper to set off its ambush, in blocks.")
+            .defineInRange("ambushRange", 8.0, 1.0, 32.0);
+
+    public static final ModConfigSpec.DoubleValue THORNREAPER_AMBUSH_MULTIPLIER = BUILDER
+            .comment("Ambush strike damage (a 9x9 area on the spot the player stood) as a multiple of attack damage.")
+            .defineInRange("ambushMultiplier", 1.5, 0.0, 100.0);
+
+    public static final ModConfigSpec.IntValue THORNREAPER_AMBUSH_EFFECT_SECONDS = BUILDER
+            .comment("Seconds of Slowness IV and Poison II the ambush strike gives.")
+            .defineInRange("ambushEffectSeconds", 5, 0, 600);
+
+    public static final ModConfigSpec.DoubleValue THORNREAPER_SLASH_MULTIPLIER = BUILDER
+            .comment("Damage of each scythe cut of the slash as a multiple of attack damage.")
+            .defineInRange("slashMultiplier", 1.0, 0.0, 100.0);
+
+    public static final ModConfigSpec.IntValue THORNREAPER_SLASH_COMBO = BUILDER
+            .comment("Slashes in a row before the slash goes on cooldown.")
+            .defineInRange("slashCombo", 3, 1, 20);
+
+    public static final ModConfigSpec.IntValue THORNREAPER_SLASH_COOLDOWN = BUILDER
+            .comment("Seconds the slash rests after a combo.")
+            .defineInRange("slashCooldownSeconds", 5, 0, 600);
+
+    public static final ModConfigSpec.DoubleValue THORNREAPER_SMASH_MULTIPLIER = BUILDER
+            .comment("Smash damage to anything in front of it as a multiple of attack damage.")
+            .defineInRange("smashMultiplier", 1.5, 0.0, 100.0);
+
+    public static final ModConfigSpec.IntValue THORNREAPER_STUCK_SECONDS = BUILDER
+            .comment("Seconds it must be stuck while chasing before it smashes through (from the first phase transition on).")
+            .defineInRange("stuckSeconds", 3, 1, 60);
+
+    public static final ModConfigSpec.DoubleValue THORNREAPER_NEEDLE_MULTIPLIER = BUILDER
+            .comment("Damage of each poison needle of the needle spray as a multiple of attack damage.")
+            .defineInRange("needleMultiplier", 0.12, 0.0, 100.0);
+
+    public static final ModConfigSpec.IntValue THORNREAPER_NEEDLES_PER_SECOND = BUILDER
+            .comment("Needles the spray fires per second, for 4 seconds.")
+            .defineInRange("needlesPerSecond", 20, 1, 100);
+
+    public static final ModConfigSpec.DoubleValue THORNREAPER_NEEDLE_RANGE = BUILDER
+            .comment("How far the needles fly, in blocks.")
+            .defineInRange("needleRange", 48.0, 4.0, 128.0);
+
+    public static final ModConfigSpec.DoubleValue THORNREAPER_NEEDLE_SPREAD = BUILDER
+            .comment("Half-width of the needle cone, in degrees.")
+            .defineInRange("needleSpread", 4.0, 0.0, 45.0);
+
+    public static final ModConfigSpec.IntValue THORNREAPER_SPRAY_COOLDOWN = BUILDER
+            .comment("Seconds between needle sprays.")
+            .defineInRange("sprayCooldownSeconds", 12, 0, 600);
+
+    public static final ModConfigSpec.DoubleValue THORNREAPER_SPIN_MULTIPLIER = BUILDER
+            .comment("Damage of each of the 15 hits of the leap slash spin as a multiple of attack damage.")
+            .defineInRange("spinMultiplier", 0.25, 0.0, 100.0);
+
+    public static final ModConfigSpec.IntValue THORNREAPER_LEAP_COOLDOWN = BUILDER
+            .comment("Seconds between leap slashes.")
+            .defineInRange("leapCooldownSeconds", 10, 0, 600);
+
+    public static final ModConfigSpec.IntValue THORNREAPER_STAGGER_SECONDS = BUILDER
+            .comment("How long a stagger (and the daze after being pulled out of its burrow) lasts, in seconds.")
+            .defineInRange("staggerSeconds", 8, 1, 120);
+
+    public static final ModConfigSpec.IntValue THORNREAPER_INVISIBLE_SECONDS = BUILDER
+            .comment("How long the invisibility lasts at most, in seconds.")
+            .defineInRange("invisibleSeconds", 30, 1, 600);
+
+    public static final ModConfigSpec.IntValue THORNREAPER_BURROW_COOLDOWN = BUILDER
+            .comment("Seconds between defensive burrows.")
+            .defineInRange("burrowCooldownSeconds", 45, 0, 3600);
+
+    public static final ModConfigSpec.DoubleValue THORNREAPER_BURROW_HEAL = BUILDER
+            .comment("Share of its max health it heals per second while buried.")
+            .defineInRange("burrowHealPerSecond", 0.01, 0.0, 1.0);
+
+    public static final ModConfigSpec.DoubleValue THORNREAPER_DAZED_DAMAGE = BUILDER
+            .comment("Damage it takes while dazed after being pulled out of its burrow, as a multiple of normal.")
+            .defineInRange("dazedDamageMultiplier", 1.5, 1.0, 100.0);
+
+    public static final ModConfigSpec.IntValue THORNREAPER_GIVE_UP_DISTANCE = BUILDER
+            .comment("Before its first phase transition it stops chasing a player who gets this far away, in blocks.",
+                    "After it, it chases until the player leaves its vision range (followRange) or its chunk unloads.")
+            .defineInRange("giveUpDistance", 32, 4, 256);
+
+    public static final ModConfigSpec.IntValue THORNREAPER_FOLLOW_RANGE = BUILDER
+            .comment("Vision range, in blocks.")
+            .defineInRange("followRange", 64, 8, 256);
+
+    static {
+        BUILDER.pop(); // thornreaper
+    }
+
     // ------------------------------------------------------------------ block damage (vehicles and player bases)
     static {
         BUILDER.comment("Hive mobs breaking into vehicles and player bases. Blocks have no health in vanilla, so the mod tracks damage on",

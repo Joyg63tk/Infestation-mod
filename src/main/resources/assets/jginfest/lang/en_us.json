@@ -60,5 +60,9 @@
   "item.jginfest.lurker_spawn_egg": "Lurker Spawn Egg",
   "entity.jginfest.swarmling": "Swarmling",
   "item.jginfest.swarmling_spawn_egg": "Swarmling Spawn Egg",
-  "block.jginfest.lurker_burrow": "Lurker Burrow"
+  "block.jginfest.lurker_burrow": "Lurker Burrow",
+  "entity.jginfest.thornreaper": "Thornreaper",
+  "item.jginfest.thornreaper_spawn_egg": "Thornreaper Spawn Egg",
+  "block.jginfest.thornreaper_burrow": "Thornreaper Burrow",
+  "entity.jginfest.thorn_needle": "Thorn Needle"
 }
