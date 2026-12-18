@@ -807,6 +807,7 @@ public class Thornreaper extends Monster implements GeoEntity {
 
     private void smash(ServerLevel level) {
         if (actTicks >= SMASH_HIT - 3 && actTicks < SMASH_HIT) chopTrail(level);
+        if (actTicks == SMASH_HIT) clearHitbox(level);
         if (actTicks == SMASH_HIT && smashDown) {
             smashFloor(level);
         } else if (actTicks == SMASH_HIT) {
@@ -1133,16 +1134,30 @@ public class Thornreaper extends Monster implements GeoEntity {
 
     /** Breaks out of anything built around or over it (blocks in its hitbox), like the smash. */
     private void clearInside(ServerLevel level) {
+        clearBox(level, getBoundingBox());
+    }
+
+    /** Breaks every block inside its hitbox, head and abdomen parts included, but not the floor it stands on. */
+    private void clearHitbox(ServerLevel level) {
+        clearBox(level, getBoundingBox());
+        for (ThornreaperPart part : parts) clearBox(level, part.getBoundingBox());
+    }
+
+    private void clearBox(ServerLevel level, AABB area) {
         if (!EventHooks.canEntityGrief(level, this)) return;
-        AABB box = getBoundingBox().deflate(0.05);
-        for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(box.minX, box.minY + 0.1, box.minZ),
+        AABB box = area.deflate(0.05);
+        double floor = Math.max(box.minY, getY()) + 0.1;
+        if (floor > box.maxY) return;
+        for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(box.minX, floor, box.minZ),
                 BlockPos.containing(box.maxX, box.maxY, box.maxZ))) {
             BlockState state = level.getBlockState(pos);
             if (state.isAir() || state.getBlock() instanceof LiquidBlock || state.is(ModTags.HIVE_BLOCKS)) continue;
+            if (state.is(ModBlocks.THORNREAPER_BURROW.get())) continue;
             if (state.getCollisionShape(level, pos).isEmpty() && !state.isSolid()) continue;
             float hardness = state.getDestroySpeed(level, pos);
             if (hardness < 0 || hardness >= InfestationConfig.MAX_BREAKABLE_HARDNESS.get()) continue;
-            level.destroyBlock(pos, true, this);
+            if (SableCompat.isVehicleBlock(level, pos)) HullDamage.hit(level, pos, damage(InfestationConfig.THORNREAPER_SMASH_MULTIPLIER.get()), this);
+            else level.destroyBlock(pos, true, this);
         }
     }
 
