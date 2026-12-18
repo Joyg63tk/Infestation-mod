@@ -88,6 +88,7 @@ public class ThornNeedle extends Projectile {
     @Override
     protected boolean canHitEntity(Entity target) {
         return super.canHitEntity(target) && !target.getType().is(ModTags.HIVE_MEMBERS)
+                && !(target instanceof net.minecraft.world.entity.monster.Enemy)
                 && !(target instanceof ThornreaperPart part && part.getParent() == getOwner());
     }
 
