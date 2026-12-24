@@ -766,6 +766,58 @@ public final class InfestationConfig {
         BUILDER.pop(); // replete
     }
 
+    // ------------------------------------------------------------------ behemoths (shared by the roaming bosses)
+    static {
+        BUILDER.comment("The rhythm of a Behemoth (roaming boss) fight. Body parts have their own health and can break; focused damage",
+                "makes it flinch or topple; and as it takes damage it flies into a rage, then tires. Applies to every Behemoth",
+                "built on the shared system. The Thornreaper is not yet.").push("behemoths");
+    }
+
+    public static final ModConfigSpec.DoubleValue BEHEMOTH_FLINCH_SECONDS = BUILDER
+            .comment("Seconds a flinch interrupts it for.")
+            .defineInRange("flinchSeconds", 1.0, 0.0, 60.0);
+
+    public static final ModConfigSpec.DoubleValue BEHEMOTH_TOPPLE_SECONDS = BUILDER
+            .comment("Seconds it lies toppled.")
+            .defineInRange("toppleSeconds", 5.0, 0.0, 120.0);
+
+    public static final ModConfigSpec.DoubleValue BEHEMOTH_TOPPLE_GROWTH = BUILDER
+            .comment("Each topple multiplies the damage the next one takes by this.")
+            .defineInRange("toppleGrowth", 1.3, 1.0, 10.0);
+
+    public static final ModConfigSpec.DoubleValue BEHEMOTH_RAGE_AT = BUILDER
+            .comment("Damage that makes it rage, as a share of its max health. Damage during rage and tiredness does not count.",
+                    "At 0.25, a 6 to 10 minute hunt has two or three rages.")
+            .defineInRange("rageAt", 0.25, 0.01, 1.0);
+
+    public static final ModConfigSpec.IntValue BEHEMOTH_RAGE_SECONDS = BUILDER
+            .comment("How long a rage lasts, in seconds.")
+            .defineInRange("rageSeconds", 30, 1, 600);
+
+    public static final ModConfigSpec.DoubleValue BEHEMOTH_RAGE_SPEED = BUILDER
+            .comment("Movement speed while it rages, as a multiple of normal.")
+            .defineInRange("rageSpeed", 1.2, 0.1, 10.0);
+
+    public static final ModConfigSpec.DoubleValue BEHEMOTH_RAGE_DAMAGE = BUILDER
+            .comment("Attack damage while it rages, as a multiple of normal.")
+            .defineInRange("rageDamage", 1.25, 0.1, 100.0);
+
+    public static final ModConfigSpec.IntValue BEHEMOTH_TIRED_SECONDS = BUILDER
+            .comment("How long it is tired after a rage, in seconds.")
+            .defineInRange("tiredSeconds", 15, 0, 600);
+
+    public static final ModConfigSpec.DoubleValue BEHEMOTH_TIRED_SPEED = BUILDER
+            .comment("Movement speed while it is tired, as a multiple of normal.")
+            .defineInRange("tiredSpeed", 0.7, 0.1, 10.0);
+
+    public static final ModConfigSpec.DoubleValue BEHEMOTH_TIRED_PAUSE = BUILDER
+            .comment("How much longer it pauses after its attacks while it is tired.")
+            .defineInRange("tiredPause", 1.5, 1.0, 10.0);
+
+    static {
+        BUILDER.pop(); // behemoths
+    }
+
     // ------------------------------------------------------------------ thornreaper (mantis Behemoth)
     static {
         BUILDER.comment("The Thornreaper, a giant mantis boss (Behemoth). It waits perfectly still, ambushes anyone who comes close and",
