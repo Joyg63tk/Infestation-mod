@@ -21,6 +21,7 @@ Versions live in `gradle.properties`.
 ./gradlew runClient      # dev client
 ./gradlew runServer      # dev dedicated server
 ./gradlew runData        # data generators -> src/generated/resources
+./gradlew runGameTestServer  # tests in a running server (the gametest package)
 ```
 
 Open the folder in IntelliJ IDEA (or Eclipse) as a Gradle project. ModDevGradle sets up the run configurations on import.
@@ -35,6 +36,16 @@ Open the folder in IntelliJ IDEA (or Eclipse) as a Gradle project. ModDevGradle 
 - `.../hive/plan/` the custom room planner and room/tunnel shapes (plain Java, no Minecraft classes)
 - `.../hive/HiveBuilder.java` turns planned rooms and tunnels into blocks and decorates each room type
 - `.../world/HiveStructure.java`, `HivePiece.java` world generation; `.../block/entity/HiveCoreBlockEntity.java` the hive's stored plan, tier and build queue
+
+## Behemoths
+
+`.../entity/behemoth/` is what the roaming bosses share. A species extends `Behemoth` and gives it body parts (`PartSpec`) and extra hitboxes (`Hitbox`). It then gets:
+
+- **Parts** with their own damage multiplier and health. Breaking one makes it flinch, drops the loot table `entities/<species>/<part>` if there is one, and can be drawn on the model through `isBroken`.
+- **Flinches and topples** from focused damage to one part. Each topple makes the next one harder.
+- **Rage and tiredness**: after losing a quarter of its health it rages for 30 seconds, then tires for 15.
+
+Settings are in `config/jginfest-common.toml` under `[behemoths]`. The Thornreaper does not use this yet.
 
 ## Hives
 
