@@ -268,6 +268,7 @@ public final class GaleDarterGameTests {
         Runnable[] tick = new Runnable[1];
         tick[0] = () -> {
             if (f.boss.isFlying()) flew[0]++;
+            if (f.boss.tickCount % 20 == 0) trace(f, hits[0]);
             if (f.prey.getHealth() < last[0]) hits[0]++;
             f.prey.setHealth(1000);
             last[0] = f.prey.getHealth();
@@ -288,5 +289,17 @@ public final class GaleDarterGameTests {
             helper.runAfterDelay(1, tick[0]);
         };
         tick[0].run();
+    }
+
+    private static void trace(Field f, int hits) {
+        try {
+            java.lang.reflect.Field act = GaleDarter.class.getDeclaredField("act");
+            act.setAccessible(true);
+            Vec3 p = f.boss.position().subtract(Vec3.atBottomCenterOf(f.middle));
+            System.out.printf("GALE t=%d %s fly=%s hp=%.0f down=%s mood=%s at %.1f %.1f %.1f hits=%d%n", f.boss.tickCount, act.get(f.boss), f.boss.isFlying(),
+                    f.boss.getHealth(), f.boss.down(), f.boss.mood(), p.x, p.y, p.z, hits);
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException(e);
+        }
     }
 }
