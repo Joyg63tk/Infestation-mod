@@ -5,6 +5,7 @@ import com.joyg63tk.jginfest.entity.GaleDarter;
 import com.joyg63tk.jginfest.entity.GaleDarter.Attack;
 import com.joyg63tk.jginfest.entity.behemoth.BehemothPart;
 import com.joyg63tk.jginfest.entity.behemoth.Down;
+import com.joyg63tk.jginfest.entity.behemoth.Temper.Mood;
 import com.joyg63tk.jginfest.registry.ModEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -25,6 +26,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /**
  * The Gale Darter in a running server, against a very tough cow. It needs far more room than a test structure, so each
@@ -78,10 +80,16 @@ public final class GaleDarterGameTests {
 
         /** @param mode 0 on foot, 1 flying, 2 swimming */
         void begin(Vec3 bossAt, int mode, Vec3 preyAt) {
+            begin(bossAt, mode, preyAt, tag -> {
+            });
+        }
+
+        void begin(Vec3 bossAt, int mode, Vec3 preyAt, Consumer<CompoundTag> state) {
             boss = new GaleDarter(ModEntities.GALE_DARTER.get(), level);
             boss.setPos(bossAt);
             CompoundTag tag = boss.saveWithoutId(new CompoundTag());
             tag.putByte("Mode", (byte) mode);
+            state.accept(tag);
             boss.load(tag);
             boss.setHealth(boss.getMaxHealth());
             level.addFreshEntity(boss);
@@ -268,7 +276,6 @@ public final class GaleDarterGameTests {
         Runnable[] tick = new Runnable[1];
         tick[0] = () -> {
             if (f.boss.isFlying()) flew[0]++;
-            if (f.boss.tickCount % 20 == 0) trace(f, hits[0]);
             if (f.prey.getHealth() < last[0]) hits[0]++;
             f.prey.setHealth(1000);
             last[0] = f.prey.getHealth();
@@ -291,15 +298,25 @@ public final class GaleDarterGameTests {
         tick[0].run();
     }
 
-    private static void trace(Field f, int hits) {
-        try {
-            java.lang.reflect.Field act = GaleDarter.class.getDeclaredField("act");
-            act.setAccessible(true);
-            Vec3 p = f.boss.position().subtract(Vec3.atBottomCenterOf(f.middle));
-            System.out.printf("GALE t=%d %s fly=%s hp=%.0f down=%s mood=%s at %.1f %.1f %.1f hits=%d%n", f.boss.tickCount, act.get(f.boss), f.boss.isFlying(),
-                    f.boss.getHealth(), f.boss.down(), f.boss.mood(), p.x, p.y, p.z, hits);
-        } catch (ReflectiveOperationException e) {
-            throw new RuntimeException(e);
-        }
+    @GameTest(template = FLOOR, batch = "gale12", timeoutTicks = 500)
+    public static void aDrinkRefreshesIt(GameTestHelper helper) {
+        Field f = new Field(helper, 12);
+        f.pool();
+        f.begin(f.at(0, POOL_DEPTH, POOL_HALF + 9), 0, f.at(0, 0, 60), tag -> {
+            tag.putInt("Mood", Mood.TIRED.ordinal());
+            tag.putInt("MoodTicks", 100000);
+        });
+        f.until("the end of its tiredness", 400, () -> !f.boss.isTired(), f::done);
+    }
+
+    @GameTest(template = FLOOR, batch = "gale13", timeoutTicks = 900)
+    public static void inItsWaterPhaseItTakesToTheWater(GameTestHelper helper) {
+        Field f = new Field(helper, 13);
+        f.pool();
+        f.begin(f.at(0, POOL_DEPTH + 9, POOL_HALF + 9), 1, f.at(0, POOL_DEPTH, POOL_HALF + 3), tag -> tag.putInt("Phase", 3));
+        f.until("going into the water", 400, f.boss::isSwimmingDeep, () -> {
+            f.prey.setHealth(1000);
+            f.until("an attack from the water hitting", 400, f::preyHurt, f::done);
+        });
     }
 }
