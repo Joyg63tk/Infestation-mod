@@ -7,6 +7,7 @@ import com.joyg63tk.jginfest.entity.Lurker;
 import com.joyg63tk.jginfest.entity.Spitter;
 import com.joyg63tk.jginfest.entity.Swarmling;
 import com.joyg63tk.jginfest.entity.ThornNeedle;
+import com.joyg63tk.jginfest.entity.GaleDarter;
 import com.joyg63tk.jginfest.entity.Thornreaper;
 import com.joyg63tk.jginfest.entity.WebShot;
 import com.joyg63tk.jginfest.entity.Forager;
@@ -117,6 +118,18 @@ public final class ModEntities {
                     .clientTrackingRange(16)
                     .build(Infestation.id("thornreaper").toString()));
 
+    /**
+     * The Gale Darter, a flying and swimming dragonfly-dragon boss (Behemoth), 25 blocks long. The hitbox covers its body;
+     * its head, tail, legs, belly and wings have their own.
+     */
+    public static final DeferredHolder<EntityType<?>, EntityType<GaleDarter>> GALE_DARTER = ModRegistries.ENTITY_TYPES.register("gale_darter",
+            () -> EntityType.Builder.of(GaleDarter::new, MobCategory.MONSTER)
+                    .sized(3.5f, 5.5f)
+                    .eyeHeight(4.0f)
+                    .clientTrackingRange(16)
+                    .updateInterval(2)
+                    .build(Infestation.id("gale_darter").toString()));
+
     /** A poison needle of the Thornreaper's needle spray. */
     public static final DeferredHolder<EntityType<?>, EntityType<ThornNeedle>> THORN_NEEDLE = ModRegistries.ENTITY_TYPES.register("thorn_needle",
             () -> EntityType.Builder.<ThornNeedle>of(ThornNeedle::new, MobCategory.MISC)
@@ -154,6 +167,7 @@ public final class ModEntities {
         event.put(SPITTER.get(), Spitter.createAttributes().build());
         event.put(LURKER.get(), Lurker.createAttributes().build());
         event.put(SWARMLING.get(), Swarmling.createAttributes().build());
+        event.put(GALE_DARTER.get(), GaleDarter.createAttributes().build());
         event.put(THORNREAPER.get(), Thornreaper.createAttributes().build());
         event.put(GRAZER.get(), HiveWorker.createWorkerAttributes().build());
         event.put(REPLETE.get(), HiveWorker.createWorkerAttributes().build());

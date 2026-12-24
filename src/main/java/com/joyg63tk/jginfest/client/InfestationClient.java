@@ -33,6 +33,7 @@ public class InfestationClient {
         event.registerEntityRenderer(ModEntities.SPITTER.get(), SpitterRenderer::new);
         event.registerEntityRenderer(ModEntities.LURKER.get(), LurkerRenderer::new);
         event.registerEntityRenderer(ModEntities.SWARMLING.get(), SwarmlingRenderer::new);
+        event.registerEntityRenderer(ModEntities.GALE_DARTER.get(), GaleDarterRenderer::new);
         event.registerEntityRenderer(ModEntities.THORNREAPER.get(), ThornreaperRenderer::new);
         event.registerEntityRenderer(ModEntities.GRAZER.get(), ctx -> new HiveWorkerRenderer<>(ctx, "grazer", 0.8f));
         // The Replete has no head to turn: its mouth sits on top of its cone.

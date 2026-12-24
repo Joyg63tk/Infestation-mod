@@ -2,7 +2,10 @@ package com.joyg63tk.jginfest.entity.behemoth;
 
 import com.joyg63tk.jginfest.Infestation;
 import com.joyg63tk.jginfest.InfestationConfig;
+import com.joyg63tk.jginfest.entity.HiveMobs;
 import com.joyg63tk.jginfest.entity.behemoth.Temper.Mood;
+import com.joyg63tk.jginfest.registry.ModParticles;
+import com.joyg63tk.jginfest.registry.ModTags;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -12,37 +15,50 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
+import net.minecraft.world.BossEvent;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.control.BodyRotationControl;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.entity.PartEntity;
+import org.jetbrains.annotations.Nullable;
 import software.bernie.geckolib.animatable.GeoEntity;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * What every Behemoth (roaming boss) shares: body parts with their own health, flinches and topples, and the rhythm of
@@ -70,6 +86,9 @@ public abstract class Behemoth extends Monster implements GeoEntity {
     /** The part the hit being dealt landed on, or -1 for the main hitbox. */
     private int hitPart = -1;
     private int downTicks;
+    private int phase;
+
+    private final ServerBossEvent bossBar = new ServerBossEvent(getDisplayName(), BossEvent.BossBarColor.GREEN, BossEvent.BossBarOverlay.NOTCHED_10);
 
     protected Behemoth(EntityType<? extends Behemoth> type, Level level, List<PartSpec> parts, List<Hitbox> hitboxes) {
         super(type, level);
@@ -116,6 +135,21 @@ public abstract class Behemoth extends Monster implements GeoEntity {
         return isTired() ? Mth.ceil(ticks * InfestationConfig.BEHEMOTH_TIRED_PAUSE.get()) : ticks;
     }
 
+    /** How many fifths of its health it has lost, 0 to 4. It never goes back when it heals. */
+    protected final int phase() {
+        return phase;
+    }
+
+    /** Topples it for this long, whatever the damage. */
+    protected final void stun(int ticks) {
+        knockDown(Down.TOPPLE, ticks);
+    }
+
+    /** Ends its tiredness early (it ate, or drank). */
+    protected final void refresh() {
+        if (temper.endTired()) moodChanged(Mood.TIRED);
+    }
+
     /** The stagger between two phases: ends any rage and keeps it down for this long. */
     protected final void stagger(int ticks) {
         if (temper.endRage()) moodChanged(Mood.RAGE);
@@ -140,6 +174,19 @@ public abstract class Behemoth extends Monster implements GeoEntity {
     protected void onPartBroken(String part) {
     }
 
+    /** Someone hurt a part of it ({@link PartSpec#BODY} for the main hitbox), for this much health. */
+    protected void onPartHit(String part, float lost) {
+    }
+
+    /** It lost another fifth of its health. */
+    protected void onPhase(int phase) {
+    }
+
+    /** Whether its boss bar shows. */
+    protected boolean isFighting() {
+        return getTarget() != null;
+    }
+
     /** A part recovered (see {@link PartSpec#regrowTicks()}). */
     protected void onPartRecovered(String part) {
     }
@@ -152,6 +199,11 @@ public abstract class Behemoth extends Monster implements GeoEntity {
     /** Whether its extra hitboxes can be hit (not while it is hidden, for example). */
     protected boolean canHitParts() {
         return !isDeadOrDying();
+    }
+
+    /** Whether this hitbox can be hit now: override for a weak spot that only shows at times. Runs on the client too. */
+    protected boolean canHit(Hitbox box) {
+        return canHitParts();
     }
 
     /** Where a hitbox is now. Override to follow a body that pitches or rolls. */
@@ -223,6 +275,7 @@ public abstract class Behemoth extends Monster implements GeoEntity {
         if (source.getEntity() == null && source.getSourcePosition() == null) return hurt;
         float wear = blast ? Math.max(lost, amount) : lost;
         if (wear <= 0) return hurt;
+        onPartHit(partHealth.spec(part).name(), lost);
         Vec3 at = hitPosition(source, part);
         if (!blast) feedback(level, takes, at);
         PartHealth.Hit hit = partHealth.hit(part, wear / getMaxHealth(), isDown(), canBeInterrupted(),
@@ -309,6 +362,9 @@ public abstract class Behemoth extends Monster implements GeoEntity {
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
+        bossBar.setProgress(getHealth() / getMaxHealth());
+        bossBar.setVisible(isFighting());
+        if (phase < 4 && getHealth() <= getMaxHealth() * (0.8f - 0.2f * phase)) onPhase(++phase);
         if (downTicks > 0 && --downTicks == 0) {
             Down was = down();
             entityData.set(DOWN, (byte) Down.NONE.ordinal());
@@ -377,6 +433,125 @@ public abstract class Behemoth extends Monster implements GeoEntity {
         }
     }
 
+    // ------------------------------------------------------------------ helpers for attacks
+
+    /** Damage of an attack: its multiplier times the attack damage. */
+    protected final float damage(double multiplier) {
+        return (float) (getAttributeValue(Attributes.ATTACK_DAMAGE) * multiplier);
+    }
+
+    /** Whether it may hurt this: no monsters, no creative players. */
+    protected final boolean isFoe(LivingEntity e) {
+        return e != this && e.isAlive() && canAttack(e) && !(e instanceof Player p && (p.isCreative() || p.isSpectator()));
+    }
+
+    /** Hits every foe in a box that passes the filter, and returns those it hurt. */
+    protected final List<LivingEntity> hitAll(AABB area, float damage, Predicate<LivingEntity> filter) {
+        List<LivingEntity> hit = new ArrayList<>();
+        for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, area, e -> isFoe(e) && filter.test(e))) {
+            if (!e.hurt(damageSources().mobAttack(this), damage)) continue;
+            setLastHurtMob(e);
+            hit.add(e);
+        }
+        return hit;
+    }
+
+    protected final Vec3 forward() {
+        double yaw = Math.toRadians(getYRot());
+        return new Vec3(-Math.sin(yaw), 0, Math.cos(yaw));
+    }
+
+    /** A point in its own frame: {@code right} to its right, {@code up}, {@code ahead} in front of its centre. */
+    protected final Vec3 local(double right, double up, double ahead) {
+        Vec3 f = forward();
+        return position().add(f.x * ahead - f.z * right, up, f.z * ahead + f.x * right);
+    }
+
+    /** Turns its body towards a spot, by at most {@code maxTurn} degrees. */
+    protected final void face(Vec3 spot, float maxTurn) {
+        if (Math.abs(spot.x - getX()) + Math.abs(spot.z - getZ()) < 0.05) return;
+        float wanted = (float) (Mth.atan2(spot.z - getZ(), spot.x - getX()) * Mth.RAD_TO_DEG) - 90f;
+        setYRot(Mth.approachDegrees(getYRot(), wanted, maxTurn));
+        yBodyRot = getYRot();
+    }
+
+    protected final void burst(ParticleOptions particle, Vec3 at, int count, double spread, double speed) {
+        if (level() instanceof ServerLevel level) level.sendParticles(particle, at.x, at.y, at.z, count, spread, spread * 0.5, spread, speed);
+    }
+
+    /** Dust rolling outward along the ground in a ring. */
+    protected final void dustRing(Vec3 c, double radius, int count) {
+        if (!(level() instanceof ServerLevel level)) return;
+        for (int i = 0; i < count; i++) {
+            double a = Math.PI * 2 * i / count, x = Math.cos(a), z = Math.sin(a);
+            level.sendParticles(ModParticles.DUST_WAVE.get(), c.x + x * radius * 0.3, c.y + 0.3, c.z + z * radius * 0.3, 0, x, 0.02, z, radius * 0.12);
+        }
+    }
+
+    // ------------------------------------------------------------------ what every giant does
+
+    /** It turns its whole body itself (its head follows its prey on its own): no lagging body turn. */
+    @Override
+    protected BodyRotationControl createBodyControl() {
+        return new BodyRotationControl(this) {
+            @Override
+            public void clientTick() {
+                yBodyRot = getYRot();
+            }
+        };
+    }
+
+    /** Other monsters are left alone, so they never have a reason to fight back. */
+    @Override
+    public boolean canAttack(LivingEntity target) {
+        return !target.getType().is(ModTags.HIVE_MEMBERS) && !(target instanceof Enemy) && super.canAttack(target);
+    }
+
+    @Override
+    public boolean isInvulnerableTo(DamageSource source) {
+        return source.is(DamageTypeTags.IS_FALL) || source.is(DamageTypeTags.IS_DROWNING) || source.is(DamageTypes.IN_WALL)
+                || source.is(DamageTypes.CRAMMING) || HiveMobs.isHiveHazard(source) || super.isInvulnerableTo(source);
+    }
+
+    @Override
+    public boolean causeFallDamage(float distance, float multiplier, DamageSource source) {
+        return false;
+    }
+
+    @Override
+    protected void doPush(Entity other) {
+        if (HiveMobs.shouldPush(this, other)) super.doPush(other);
+    }
+
+    @Override
+    public boolean removeWhenFarAway(double distance) {
+        return false;
+    }
+
+    @Override
+    public void baseTick() {
+        super.baseTick();
+        HiveMobs.clearHiveFire(this);
+    }
+
+    @Override
+    public void startSeenByPlayer(ServerPlayer player) {
+        super.startSeenByPlayer(player);
+        bossBar.addPlayer(player);
+    }
+
+    @Override
+    public void stopSeenByPlayer(ServerPlayer player) {
+        super.stopSeenByPlayer(player);
+        bossBar.removePlayer(player);
+    }
+
+    @Override
+    public void setCustomName(@Nullable Component name) {
+        super.setCustomName(name);
+        if (bossBar != null) bossBar.setName(getDisplayName());
+    }
+
     // ------------------------------------------------------------------ data
 
     @Override
@@ -397,6 +572,7 @@ public abstract class Behemoth extends Monster implements GeoEntity {
             parts.put(partHealth.spec(i).name(), values);
         }
         tag.put("Parts", parts);
+        tag.putInt("Phase", phase);
         tag.putInt("Topples", partHealth.topples());
         tag.putInt("Mood", temper.mood().ordinal());
         tag.putFloat("Anger", temper.anger());
@@ -415,6 +591,8 @@ public abstract class Behemoth extends Monster implements GeoEntity {
             for (int k = 0; k < saved.length; k++) saved[k] = values.getFloat(k);
             partHealth.load(i, saved);
         }
+        phase = Mth.clamp(tag.getInt("Phase"), 0, 4);
+        if (hasCustomName()) bossBar.setName(getDisplayName());
         partHealth.setTopples(tag.getInt("Topples"));
         temper.load(tag.getInt("Mood"), tag.getFloat("Anger"), tag.getInt("MoodTicks"));
         downTicks = tag.getInt("DownTicks");

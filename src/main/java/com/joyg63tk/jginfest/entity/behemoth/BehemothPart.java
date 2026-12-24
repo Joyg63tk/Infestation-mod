@@ -47,7 +47,7 @@ public class BehemothPart extends PartEntity<Behemoth> {
 
     @Override
     public boolean isPickable() {
-        return getParent().canHitParts();
+        return getParent().canHit(hitbox);
     }
 
     @Override
@@ -58,7 +58,13 @@ public class BehemothPart extends PartEntity<Behemoth> {
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
-        return !isInvulnerableTo(source) && getParent().hurtPart(this, source, amount);
+        return getParent().canHit(hitbox) && !isInvulnerableTo(source) && getParent().hurtPart(this, source, amount);
+    }
+
+    /** Whoever it carries can fight back. */
+    @Override
+    public boolean canRiderInteract() {
+        return true;
     }
 
     @Override
