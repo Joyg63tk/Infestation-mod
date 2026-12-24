@@ -274,7 +274,7 @@ public final class GaleDarterGameTests {
             last[0] = f.prey.getHealth();
             if (f.boss.isAsleep()) {
                 if (hits[0] < 8) helper.fail("it only landed " + hits[0] + " hits");
-                if (flew[0] < 200) helper.fail("it only flew for " + flew[0] + " ticks");
+                if (flew[0] < 400) helper.fail("it only flew for " + flew[0] + " ticks");
                 f.boss.invulnerableTime = 0;
                 f.boss.hurt(f.source(), 4);
                 if (f.boss.isAsleep() || !f.boss.isAlive()) helper.fail("the first hit must wake it, not kill it");

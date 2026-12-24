@@ -112,6 +112,8 @@ public class GaleDarter extends Behemoth {
     private static final double GUST_RANGE = 16, WAVE_RANGE = 16, WAVE_SPEED = 0.7, BREACH_RANGE = 24, BREACH_RADIUS = 5;
     /** How far it looks for water, and for something to eat. */
     private static final int WATER_RANGE = 40, PREY_RANGE = 24;
+    /** Ticks it fights on foot before it takes off again. */
+    private static final int GROUND_TICKS = 120;
     private static final float FLEE_AT = 0.15f;
     /** A hit on the belly for this share of its health makes it let go of whoever it carries. */
     private static final float LET_GO_AT = 0.005f;
@@ -769,6 +771,7 @@ public class GaleDarter extends Behemoth {
     private void roar() {
         pose(POSE_NORMAL);
         setAct(Act.ROAR);
+        modeTicks = Math.max(modeTicks, GROUND_TICKS);      // straight into the air after it
         play("roar");
         playSound(SoundEvents.ENDER_DRAGON_GROWL, 3.0f, 1.3f);
     }
@@ -799,6 +802,13 @@ public class GaleDarter extends Behemoth {
 
     private void stalkOnFoot(LivingEntity t) {
         if (isTired() && !mealTried && startMeal()) return;
+        // it would rather fight from the air: it only stays down for a few exchanges at a time
+        if (canFly() && !isTired() && wait <= 0 && (modeTicks > GROUND_TICKS || phaseOpener == Attack.SNATCH || stuckTicks > 40 || flat(t) > 40)) {
+            stuckTicks = 0;
+            setAct(Act.TAKEOFF);
+            play("takeoff");
+            return;
+        }
         if (wait <= 0) {
             Attack pick = choose(t);
             if (pick != null) {
@@ -808,12 +818,6 @@ public class GaleDarter extends Behemoth {
         }
         if (wantsWater()) return;
         boolean near = flat(t) < 5 && Math.abs(t.getY() - getY()) < 6;
-        if (canFly() && !isTired() && wait <= 0 && (modeTicks > 160 || !near && stuckTicks > 40 || flat(t) > 40)) {
-            stuckTicks = 0;
-            setAct(Act.TAKEOFF);
-            play("takeoff");
-            return;
-        }
         if (near) {
             getNavigation().stop();
             // slow to turn: whoever gets behind it stays there, until the tail comes
