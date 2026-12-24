@@ -286,7 +286,7 @@ public final class GaleDarterGameTests {
                 f.boss.invulnerableTime = 0;
                 f.boss.hurt(f.source(), 11);
             }
-            helper.runAfterDelay(1, tick[0]);
+            helper.runAfterDelay(1, () -> tick[0].run());      // the runner keys them by instance: always a new one
         };
         tick[0].run();
     }
