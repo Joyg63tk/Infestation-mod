@@ -818,6 +818,93 @@ public final class InfestationConfig {
         BUILDER.pop(); // behemoths
     }
 
+    // ------------------------------------------------------------------ gale darter (dragonfly Behemoth)
+    static {
+        BUILDER.comment("The Gale Darter, a dragonfly-dragon boss (Behemoth) that flies, walks and swims. Two broken wings ground it, a broken",
+                "horn shortens its charge, a broken tail fin slows its swimming. Every 20% of its health it loses, it staggers and gets",
+                "more to fight with. Every attack's damage is attackDamage times its multiplier.",
+                "Stat changes apply to Gale Darters already in the world the next time they load.").push("gale_darter");
+    }
+
+    public static final ModConfigSpec.DoubleValue GALE_DARTER_HEALTH = BUILDER
+            .defineInRange("health", 400.0, 1.0, 100000.0);
+
+    public static final ModConfigSpec.DoubleValue GALE_DARTER_ARMOR = BUILDER
+            .comment("Armor points, on top of what its plates take off hits on the body.")
+            .defineInRange("armor", 4.0, 0.0, 30.0);
+
+    public static final ModConfigSpec.DoubleValue GALE_DARTER_DAMAGE = BUILDER
+            .comment("Attack damage. Each attack deals this times its multiplier.")
+            .defineInRange("attackDamage", 14.0, 0.0, 10000.0);
+
+    public static final ModConfigSpec.DoubleValue GALE_DARTER_SPEED = BUILDER
+            .comment("Movement speed on foot.")
+            .defineInRange("movementSpeed", 0.28, 0.0, 1.0);
+
+    public static final ModConfigSpec.DoubleValue GALE_DARTER_FLYING_SPEED = BUILDER
+            .comment("Flying speed, in blocks a tick (0.5 is 10 blocks a second).")
+            .defineInRange("flyingSpeed", 0.5, 0.05, 2.0);
+
+    public static final ModConfigSpec.DoubleValue GALE_DARTER_NOTICE_RANGE = BUILDER
+            .comment("How close a player must come, in sight, before it attacks, in blocks.")
+            .defineInRange("noticeRange", 32.0, 1.0, 128.0);
+
+    public static final ModConfigSpec.DoubleValue GALE_DARTER_FOLLOW_RANGE = BUILDER
+            .comment("How far away it gives up on a player, in blocks.")
+            .defineInRange("followRange", 96.0, 8.0, 256.0);
+
+    public static final ModConfigSpec.DoubleValue GALE_DARTER_CHARGE_MULTIPLIER = BUILDER
+            .comment("Horn charge damage as a multiple of attack damage.")
+            .defineInRange("chargeMultiplier", 1.6, 0.0, 100.0);
+
+    public static final ModConfigSpec.DoubleValue GALE_DARTER_SNAP_MULTIPLIER = BUILDER
+            .comment("Mandible snap damage as a multiple of attack damage.")
+            .defineInRange("snapMultiplier", 1.0, 0.0, 100.0);
+
+    public static final ModConfigSpec.DoubleValue GALE_DARTER_SWEEP_MULTIPLIER = BUILDER
+            .comment("Tail sweep damage as a multiple of attack damage.")
+            .defineInRange("sweepMultiplier", 1.2, 0.0, 100.0);
+
+    public static final ModConfigSpec.DoubleValue GALE_DARTER_GUST_MULTIPLIER = BUILDER
+            .comment("Damage of each of the 5 hits of the wing gust as a multiple of attack damage.")
+            .defineInRange("gustMultiplier", 0.15, 0.0, 100.0);
+
+    public static final ModConfigSpec.DoubleValue GALE_DARTER_SNATCH_MULTIPLIER = BUILDER
+            .comment("Damage of the grab as a multiple of attack damage (the fall comes on top).")
+            .defineInRange("snatchMultiplier", 0.5, 0.0, 100.0);
+
+    public static final ModConfigSpec.DoubleValue GALE_DARTER_SNATCH_HEIGHT = BUILDER
+            .comment("How high it carries someone before it drops them, in blocks.")
+            .defineInRange("snatchHeight", 14.0, 1.0, 64.0);
+
+    public static final ModConfigSpec.DoubleValue GALE_DARTER_BREACH_MULTIPLIER = BUILDER
+            .comment("Damage of a breach landing as a multiple of attack damage.")
+            .defineInRange("breachMultiplier", 1.8, 0.0, 100.0);
+
+    public static final ModConfigSpec.DoubleValue GALE_DARTER_WAVE_MULTIPLIER = BUILDER
+            .comment("Fin wave damage as a multiple of attack damage.")
+            .defineInRange("waveMultiplier", 0.9, 0.0, 100.0);
+
+    public static final ModConfigSpec.DoubleValue GALE_DARTER_TRAMPLE_MULTIPLIER = BUILDER
+            .comment("Damage to anything it walks into (checked twice a second) as a multiple of attack damage.")
+            .defineInRange("trampleMultiplier", 0.25, 0.0, 100.0);
+
+    public static final ModConfigSpec.IntValue GALE_DARTER_STUCK_SECONDS = BUILDER
+            .comment("Seconds its horn stays stuck when it charges into a wall.")
+            .defineInRange("stuckSeconds", 5, 0, 60);
+
+    public static final ModConfigSpec.IntValue GALE_DARTER_STAGGER_SECONDS = BUILDER
+            .comment("Seconds it lies staggered every 20% of its health.")
+            .defineInRange("staggerSeconds", 4, 1, 120);
+
+    public static final ModConfigSpec.DoubleValue GALE_DARTER_SLEEP_HEAL = BUILDER
+            .comment("Share of its max health it heals per second while it sleeps at its roost.")
+            .defineInRange("sleepHealPerSecond", 0.005, 0.0, 1.0);
+
+    static {
+        BUILDER.pop(); // gale_darter
+    }
+
     // ------------------------------------------------------------------ thornreaper (mantis Behemoth)
     static {
         BUILDER.comment("The Thornreaper, a giant mantis boss (Behemoth). It waits perfectly still, ambushes anyone who comes close and",

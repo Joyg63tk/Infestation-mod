@@ -5,7 +5,9 @@ import com.joyg63tk.jginfest.block.HiveDoorBlock;
 import com.joyg63tk.jginfest.InfestationConfig;
 import com.joyg63tk.jginfest.block.entity.HiveCoreBlockEntity;
 import com.joyg63tk.jginfest.entity.HiveBound;
+import com.joyg63tk.jginfest.entity.GaleDarter;
 import com.joyg63tk.jginfest.entity.Thornreaper;
+import com.joyg63tk.jginfest.entity.behemoth.Behemoth;
 import com.joyg63tk.jginfest.registry.ModBlocks;
 import com.joyg63tk.jginfest.registry.ModItems;
 import com.joyg63tk.jginfest.registry.ModTags;
@@ -21,6 +23,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityMountEvent;
 import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
@@ -55,15 +58,22 @@ public final class HiveEvents {
         if (HiveDoorBlock.isHiveMember(mob)) HiveDoorBlock.openFor(level, mob);
     }
 
-    /** Nothing but players (and their pets) picks a fight with the Thornreaper: undead and other mobs ignore it. */
+    /** Nothing but players (and their pets) picks a fight with a Behemoth: undead and other mobs ignore it. */
     @SubscribeEvent
     public static void onChangeTarget(LivingChangeTargetEvent event) {
         LivingEntity target = event.getNewAboutToBeSetTarget();
         if (target == null) return;
-        if (!(target instanceof Thornreaper)) return;
+        if (!(target instanceof Thornreaper) && !(target instanceof Behemoth)) return;
         LivingEntity mob = event.getEntity();
         if (mob instanceof Player || mob instanceof OwnableEntity pet && pet.getOwnerUUID() != null) return;
         event.setCanceled(true);
+    }
+
+    /** The Gale Darter's claws don't open for a sneaking player: hitting its belly, or the drop, frees them. */
+    @SubscribeEvent
+    public static void onDismount(EntityMountEvent event) {
+        if (event.isDismounting() && !event.getLevel().isClientSide && event.getEntityBeingMounted() instanceof GaleDarter darter
+                && event.getEntityMounting().isAlive() && !event.getEntityMounting().isRemoved() && darter.isHolding()) event.setCanceled(true);
     }
 
     /** A player breaking any hive block attacks the hive it belongs to. */

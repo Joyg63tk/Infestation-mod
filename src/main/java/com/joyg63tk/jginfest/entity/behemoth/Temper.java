@@ -62,6 +62,13 @@ public final class Temper {
         return true;
     }
 
+    /** Ends its tiredness early. Returns whether it was tired. */
+    public boolean endTired() {
+        if (mood != Mood.TIRED) return false;
+        set(Mood.CALM, 0);
+        return true;
+    }
+
     private void set(Mood mood, int ticks) {
         this.mood = mood;
         this.ticksLeft = ticks;

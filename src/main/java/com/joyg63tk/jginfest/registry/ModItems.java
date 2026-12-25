@@ -54,6 +54,8 @@ public final class ModItems {
     public static final DeferredItem<DeferredSpawnEggItem> SWARMLING_SPAWN_EGG = ModRegistries.ITEMS.register("swarmling_spawn_egg",
             () -> new DeferredSpawnEggItem(ModEntities.SWARMLING, 0x8C3A96, 0x9CD640, new Item.Properties()));
 
+    public static final DeferredItem<DeferredSpawnEggItem> GALE_DARTER_SPAWN_EGG = ModRegistries.ITEMS.register("gale_darter_spawn_egg",
+            () -> new DeferredSpawnEggItem(ModEntities.GALE_DARTER, 0x1F7F72, 0xE09A34, new Item.Properties()));
     public static final DeferredItem<DeferredSpawnEggItem> THORNREAPER_SPAWN_EGG = ModRegistries.ITEMS.register("thornreaper_spawn_egg",
             () -> new DeferredSpawnEggItem(ModEntities.THORNREAPER, 0x56892C, 0x6E5032, new Item.Properties()));
 

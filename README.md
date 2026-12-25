@@ -47,6 +47,8 @@ Open the folder in IntelliJ IDEA (or Eclipse) as a Gradle project. ModDevGradle 
 
 Settings are in `config/jginfest-common.toml` under `[behemoths]`. The Thornreaper does not use this yet.
 
+The **Gale Darter** (`.../entity/GaleDarter.java`, `[gale_darter]`) is the first built on it: it flies, walks and swims, its four wings, horn and tail fin break, and its belly is a weak spot that only shows at times. Spawn egg only for now.
+
 ## Hives
 
 Hives generate underground in most overworld land biomes, never within `spawnProtectionRadius` (300) blocks of spawn. Each one is planned in full up to tier 4 when it generates, but only the rooms of its starting tier are built. The starting tier rises with distance from spawn and with in-game days.
