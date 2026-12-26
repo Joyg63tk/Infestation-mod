@@ -298,6 +298,33 @@ public final class GaleDarterGameTests {
         tick[0].run();
     }
 
+    @GameTest(template = FLOOR, batch = "gale14", timeoutTicks = 300)
+    public static void itSpitsWindBlastsFromTheAir(GameTestHelper helper) {
+        Field f = new Field(helper, 14);
+        f.begin(f.at(0, 9, 0), 1, f.at(0, 0, 24));
+        f.boss.start(Attack.BLAST, f.prey);
+        f.until("the first blast hitting", 80, f::preyHurt, () -> {
+            f.prey.setHealth(1000);
+            f.until("the second blast hitting", 40, f::preyHurt, () -> {
+                if (!f.boss.isFlying()) helper.fail("it should still hover");
+                f.done();
+            });
+        });
+    }
+
+    /** A wall between them stops every blast. */
+    @GameTest(template = FLOOR, batch = "gale15", timeoutTicks = 300)
+    public static void aWallStopsWindBlasts(GameTestHelper helper) {
+        Field f = new Field(helper, 15);
+        f.begin(f.at(0, 9, 0), 1, f.at(0, 0, 24));
+        f.boss.start(Attack.BLAST, f.prey);
+        f.fill(-6, 0, 21, 6, 6, 21, Blocks.STONE.defaultBlockState());
+        helper.runAfterDelay(100, () -> {
+            if (f.preyHurt()) helper.fail("a blast went through the wall");
+            f.done();
+        });
+    }
+
     @GameTest(template = FLOOR, batch = "gale12", timeoutTicks = 500)
     public static void aDrinkRefreshesIt(GameTestHelper helper) {
         Field f = new Field(helper, 12);

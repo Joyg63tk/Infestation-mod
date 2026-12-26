@@ -41,6 +41,7 @@ public class InfestationClient {
         // The acid spit, the web shot and the thorn needle are drawn with particles only.
         event.registerEntityRenderer(ModEntities.ACID_SPIT.get(), NoopRenderer::new);
         event.registerEntityRenderer(ModEntities.WEB_SHOT.get(), NoopRenderer::new);
+        event.registerEntityRenderer(ModEntities.WIND_BLAST.get(), NoopRenderer::new);
         event.registerEntityRenderer(ModEntities.THORN_NEEDLE.get(), NoopRenderer::new);
     }
 
