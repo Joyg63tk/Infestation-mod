@@ -70,7 +70,7 @@ import java.util.Set;
  * the water.
  * <p>
  * Where the player stands picks its attack: a horn charge from afar, a tail sweep for anyone behind it, a mandible snap
- * for anyone in its face. Every 20% of health it loses it falls into a stagger and unlocks more: the wing gust, the
+ * for anyone in its face. From the air it also hovers and spits a row of wind blasts. Every 20% of health it loses it falls into a stagger and unlocks more: the wing gust, the
  * snatch, taking to the water by itself (a breach and a fin wave), and at last its rage combo at all times.
  * <p>
  * Two broken wings ground it, a broken horn shortens its charge (which then no longer goes through shields), and a
@@ -93,6 +93,9 @@ public class GaleDarter extends Behemoth {
     private static final int ROAR_LENGTH = 36, TAKEOFF_LENGTH = 18, TAKEOFF_LIFT = 9, GET_UP_LENGTH = 20;
     private static final int CHARGE_READY = 20, CHARGE_LOCK = 16;
     private static final int GUST_FROM = 18, GUST_TO = 54, GUST_LENGTH = 66;
+    /** Warning before the first wind blast, ticks between blasts, and the moment of each animation at which it leaves its mouth. */
+    private static final int BLAST_READY = 20, BLAST_EVERY = 14, BLAST_SPIT = 6;
+    private static final double BLAST_SPEED = 1.2, BLAST_RANGE = 44;
     private static final int SWEEP_FROM = 15, SWEEP_LENGTH = 38;
     private static final int SNAP_HIT = 12, SNAP_LENGTH = 24;
     private static final int WAVE_HIT = 23, WAVE_LENGTH = 40;
@@ -162,12 +165,12 @@ public class GaleDarter extends Behemoth {
     private static final EntityDataAccessor<Byte> MODE = SynchedEntityData.defineId(GaleDarter.class, EntityDataSerializers.BYTE);
     private static final EntityDataAccessor<Byte> POSE = SynchedEntityData.defineId(GaleDarter.class, EntityDataSerializers.BYTE);
 
-    private enum Act { IDLE, ROAR, STALK, RECOVER, TAKEOFF, LANDING, CHARGE_READY, CHARGE, STUCK, SNATCH_CIRCLE, SNATCH_DIVE, SNATCH_CARRY, GUST,
+    private enum Act { IDLE, ROAR, STALK, RECOVER, TAKEOFF, LANDING, CHARGE_READY, CHARGE, STUCK, SNATCH_CIRCLE, SNATCH_DIVE, SNATCH_CARRY, GUST, BLAST,
         SWEEP, SNAP, WAVE, BREACH_CIRCLE, BREACH_SINK, LEAP, TO_WATER, MEAL_GO, MEAL, FLEE, SLEEP }
 
     /** Its attacks, with the phase that unlocks each and the seconds it rests after. In the water it always has all it can do there. */
     public enum Attack {
-        CHARGE(0, 4), SNAP(0, 2), SWEEP(0, 3), GUST(1, 12), SNATCH(2, 16), BREACH(0, 6), WAVE(0, 8);
+        CHARGE(0, 4), SNAP(0, 2), SWEEP(0, 3), BLAST(0, 10), GUST(1, 12), SNATCH(2, 16), BREACH(0, 6), WAVE(0, 8);
 
         private final int phase, rest;
 
@@ -698,6 +701,7 @@ public class GaleDarter extends Behemoth {
                 case SNATCH_DIVE -> snatchDive(t);
                 case SNATCH_CARRY -> snatchCarry();
                 case GUST -> gust(t);
+                case BLAST -> blast(t);
                 case SWEEP -> sweep();
                 case SNAP -> snap(t);
                 case WAVE -> wave(t);
@@ -714,7 +718,7 @@ public class GaleDarter extends Behemoth {
 
     private boolean needsTarget() {
         return switch (act) {
-            case ROAR, STALK, CHARGE_READY, SNATCH_CIRCLE, SNATCH_DIVE, GUST, SNAP, WAVE, BREACH_CIRCLE, BREACH_SINK -> true;
+            case ROAR, STALK, CHARGE_READY, SNATCH_CIRCLE, SNATCH_DIVE, GUST, BLAST, SNAP, WAVE, BREACH_CIRCLE, BREACH_SINK -> true;
             default -> false;
         };
     }
@@ -917,6 +921,7 @@ public class GaleDarter extends Behemoth {
             case SNAP -> mode != AIR && d <= 8 && bearing < 40 && dy > -4 && dy < 6;
             case SWEEP -> mode == LAND && d <= 15 && bearing > 115 && Math.abs(dy) < 5;
             case GUST -> mode != WATER && !isTired() && d <= GUST_RANGE - 2 && bearing < 60;
+            case BLAST -> mode == AIR && !isTired() && d >= 8 && d <= BLAST_RANGE && getSensing().hasLineOfSight(t);
             case SNATCH -> mode == AIR && d <= 26 && getSensing().hasLineOfSight(t) && !t.isPassenger();
             case BREACH -> mode == WATER && d <= BREACH_RANGE && d >= 6;
             case WAVE -> mode == WATER && !isBroken(TAIL_FIN) && d <= WAVE_RANGE && t.getY() < surface + 2;
@@ -952,6 +957,11 @@ public class GaleDarter extends Behemoth {
                 if (mode() == AIR) pose(POSE_HOVER);
                 else play("gust");
                 playSound(SoundEvents.BREEZE_INHALE, 3.0f, 0.5f);
+            }
+            case BLAST -> {
+                setAct(Act.BLAST);
+                pose(POSE_HOVER);
+                playSound(SoundEvents.BREEZE_CHARGE, 4.0f, 0.5f);
             }
             case SNATCH -> {
                 setAct(Act.SNATCH_CIRCLE);
@@ -1240,6 +1250,39 @@ public class GaleDarter extends Behemoth {
                 level.sendParticles(random.nextBoolean() ? ModParticles.DUST_WAVE.get() : ParticleTypes.CLOUD, p.x, y, p.z, 0, d.x, 0.03, d.z, 0.7);
             }
         }
+    }
+
+    // ------------------------------------------------------------------ wind blasts
+
+    /** Hovers facing its prey and spits blast after blast, each at where its prey is as it leaves: keep moving, or take cover. */
+    private void blast(LivingEntity t) {
+        flyTo(new Vec3(getX(), altitude(t, HOVER_HEIGHT), getZ()), 0.3);
+        face(t.position(), 8f);
+        Vec3 mouth = local(0, 4.4, 6.8);
+        if (actTicks < BLAST_READY) {                        // it breathes in
+            if (level() instanceof ServerLevel level) {
+                for (int i = 0; i < 4; i++) {
+                    Vec3 d = new Vec3(random.nextGaussian(), random.nextGaussian(), random.nextGaussian()).normalize();
+                    level.sendParticles(ParticleTypes.CLOUD, mouth.x + d.x * 3, mouth.y + d.y * 3, mouth.z + d.z * 3, 0, -d.x, -d.y, -d.z, 0.3);
+                }
+            }
+            return;
+        }
+        int shots = InfestationConfig.GALE_DARTER_BLAST_COUNT.get() + (isEnraged() ? 2 : 0);
+        int step = actTicks - BLAST_READY, moment = step % BLAST_EVERY;
+        if (step >= shots * BLAST_EVERY) {
+            stalk();
+            wait = pause(50);
+            return;
+        }
+        if (moment == 0) play("blast");
+        if (moment != BLAST_SPIT) return;
+        WindBlast shot = new WindBlast(level(), this, damage(InfestationConfig.GALE_DARTER_BLAST_MULTIPLIER.get()));
+        shot.setPos(mouth.x, mouth.y - shot.getBbHeight() / 2, mouth.z);
+        shot.setDeltaMovement(middle(t).subtract(mouth).normalize().scale(BLAST_SPEED));
+        level().addFreshEntity(shot);
+        playSound(SoundEvents.BREEZE_SHOOT, 4.0f, 0.6f);
+        burst(ParticleTypes.CLOUD, mouth, 8, 0.3, 0.1);
     }
 
     // ------------------------------------------------------------------ tail sweep and mandible snap
@@ -1742,7 +1785,7 @@ public class GaleDarter extends Behemoth {
         // attacks play over the movement: some move the whole body, some only the neck or the tail
         AnimationController<GaleDarter> attack = new AnimationController<>(this, "attack", 2, state ->
                 pose() == POSE_CHARGE ? state.setAndContinue(CHARGE) : PlayState.STOP);
-        for (String name : new String[]{"roar", "flinch", "snap", "sweep_right", "sweep_left", "wave", "charge_ready", "takeoff", "gust", "topple", "get_up"}) {
+        for (String name : new String[]{"roar", "flinch", "snap", "sweep_right", "sweep_left", "wave", "blast", "charge_ready", "takeoff", "gust", "topple", "get_up"}) {
             attack.triggerableAnim(name, RawAnimation.begin().thenPlay(A + name));
         }
         controllers.add(attack);

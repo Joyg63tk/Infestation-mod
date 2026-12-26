@@ -869,6 +869,14 @@ public final class InfestationConfig {
             .comment("Damage of each of the 5 hits of the wing gust as a multiple of attack damage.")
             .defineInRange("gustMultiplier", 0.15, 0.0, 100.0);
 
+    public static final ModConfigSpec.DoubleValue GALE_DARTER_BLAST_MULTIPLIER = BUILDER
+            .comment("Damage of each wind blast it hits someone with as a multiple of attack damage (half to those beside them).")
+            .defineInRange("blastMultiplier", 0.5, 0.0, 100.0);
+
+    public static final ModConfigSpec.IntValue GALE_DARTER_BLAST_COUNT = BUILDER
+            .comment("Wind blasts it spits in a row (two more while it rages).")
+            .defineInRange("blastCount", 5, 1, 50);
+
     public static final ModConfigSpec.DoubleValue GALE_DARTER_SNATCH_MULTIPLIER = BUILDER
             .comment("Damage of the grab as a multiple of attack damage (the fall comes on top).")
             .defineInRange("snatchMultiplier", 0.5, 0.0, 100.0);

@@ -9,6 +9,7 @@ import com.joyg63tk.jginfest.entity.Swarmling;
 import com.joyg63tk.jginfest.entity.ThornNeedle;
 import com.joyg63tk.jginfest.entity.GaleDarter;
 import com.joyg63tk.jginfest.entity.Thornreaper;
+import com.joyg63tk.jginfest.entity.WindBlast;
 import com.joyg63tk.jginfest.entity.WebShot;
 import com.joyg63tk.jginfest.entity.Forager;
 import com.joyg63tk.jginfest.entity.Grazer;
@@ -129,6 +130,14 @@ public final class ModEntities {
                     .clientTrackingRange(16)
                     .updateInterval(2)
                     .build(Infestation.id("gale_darter").toString()));
+
+    /** A ball of wind the Gale Darter spits. */
+    public static final DeferredHolder<EntityType<?>, EntityType<WindBlast>> WIND_BLAST = ModRegistries.ENTITY_TYPES.register("wind_blast",
+            () -> EntityType.Builder.<WindBlast>of(WindBlast::new, MobCategory.MISC)
+                    .sized(1.2f, 1.2f)
+                    .clientTrackingRange(8)
+                    .updateInterval(2)
+                    .build(Infestation.id("wind_blast").toString()));
 
     /** A poison needle of the Thornreaper's needle spray. */
     public static final DeferredHolder<EntityType<?>, EntityType<ThornNeedle>> THORN_NEEDLE = ModRegistries.ENTITY_TYPES.register("thorn_needle",
